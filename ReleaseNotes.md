@@ -1,3 +1,17 @@
+## 1.0.0-alpha.5
+
+* **Breaking:** `SimulatorRuntime` stores its SDK builds as a native `LIST<STRING>` field, `sdkBuildNumbers`, instead of the comma-separated `sdkBuildNumbersText` workaround (#58). Import the new `schema.ckdb` into Development, reset old `SimulatorRuntime` records with `delete-runtimes --confirm-delete`, and sync again. The `export --snapshot` output is unchanged by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/67
+* **Breaking:** `schema.ckdb` restricts public-database writes (#40): `_icloud` and `_world` can only read, on all six record types, and a new `Syncer` role gets `READ, CREATE, WRITE`. Assign `Syncer` to the server-to-server key's account in the CloudKit Console before syncing by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/64
+* Add a writer-side sparse-sync guard (#55): `sync` aborts before uploading when a fetch is empty or keeps fewer records than the minimum retention ratio compared with CloudKit, and throws `SparseSyncError` by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/57
+* The sparse-sync guard is `Sendable`, and it skips the `RestoreImage` retention ratio when `--no-betas`, `--no-apple-wiki` or a provider exclusion intentionally narrows the fetch; the empty-fetch check still applies by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/65
+* Fix `swoopmist --help`, `-h`, `help [command]` and `<command> --help`, which printed "Unknown command" or crashed (exit 133) without CloudKit credentials. Configuration errors now print their message and exit 1, and unknown commands exit 1. The commands live in a new `SwoopMistKitCLICore` target (#52) by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/70
+* CI: the sync action defaults `container-id` to `iCloud.com.brightdigit.Swoop`, the Production sync job uses the `production` GitHub Environment for `CLOUDKIT_KEY_ID_PROD` and `CLOUDKIT_PRIVATE_KEY_PROD`, and the setup guide's secret names are corrected by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/66
+* CI: the Production sync runs daily at 06:37 UTC (#55) by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/71
+* CI: add `cloudkit-schema-drift.yml`, which exports the Production schema with `cktool` and fails when the committed `schema.ckdb` hasn't been deployed (#56). Needs the `CLOUDKIT_MANAGEMENT_TOKEN` secret and the `CLOUDKIT_TEAM_ID` variable by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/69
+* Dependencies: MistKit `from: "1.0.0-beta.7"` (was `1.0.0-beta.6`), which decodes CloudKit's typed list tags such as `STRING_LIST` (brightdigit/MistKit#509) by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/61
+
+**Full Changelog**: https://github.com/brightdigit/SwoopMistKit/compare/1.0.0-alpha.4...1.0.0-alpha.5
+
 ## 1.0.0-alpha.4
 
 * Add `swoopmist export --snapshot <output.json>`, which writes SwoopKit's `ReleaseDataSnapshot`: the release-data file Stewed bundles as `Resources/release-data-snapshot.json`, replacing Stewed's `StewedTools` (brightdigit/Stewed#194). It reads only `SDKVersion`, `XcodeVersion` and `SimulatorRuntime`, maps every record with `from(recordInfo:)`, and fails on an empty type or any record that doesn't map, naming the records that didn't. Records are sorted by record name, `fetchedAt` is whole seconds, and the JSON is SwoopKit's `JSONEncoder.iso8601PrettySorted` plus a trailing newline, byte-identical to StewedTools' output for the same data. It only reads by @leogdion in https://github.com/brightdigit/SwoopMistKit/pull/46

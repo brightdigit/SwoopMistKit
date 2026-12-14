@@ -42,9 +42,9 @@ extension SyncEngine {
   /// Delete only `SimulatorRuntime` records, by the names today's simulator index gives
   ///
   /// The record names (`SimulatorRuntime-<platform>-<build>`) come from the same index
-  /// the sync builds, so nothing is queried: queries fail while records hold the
-  /// `STRING_LIST` field MistKit can't decode (brightdigit/MistKit#509). No other
-  /// record type is touched.
+  /// the sync builds, so nothing is queried. Kept to reset the Development
+  /// `SimulatorRuntime` records after the `sdkBuildNumbers` field changed to
+  /// `LIST<STRING>` (brightdigit/SwoopMistKit#58). No other record type is touched.
   ///
   /// - Parameter dryRun: When `true`, only computes and returns the names.
   /// - Returns: The computed names, and CloudKit's result unless it's a dry run.
