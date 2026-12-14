@@ -1,5 +1,5 @@
 {
-  "originHash" : "a8a1ce15e9dce2915c3bbb54e886af559e1701c4711c71f4bf89c83ea68b15e8",
+  "originHash" : "5ca7bdde8584476c05510a79f5a98e636aa6870583836c4849723db4d13373b8",
   "pins" : [
     {
       "identity" : "configkeykit",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/brightdigit/MistKit.git",
       "state" : {
-        "revision" : "8446163976ed3922b393446de0b77f68e13744a9",
-        "version" : "1.0.0-beta.6"
+        "branch" : "fix/509-typed-list-tags",
+        "revision" : "88161138107fdc11685f642401112d4d283aa5c3"
       }
     },
     {
