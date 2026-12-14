@@ -31,7 +31,7 @@ internal import Foundation
 public import SwoopKit
 
 /// Orchestrates fetching data from all sources with deduplication and relationship resolution
-public struct DataSourcePipeline: Sendable {
+public struct DataSourcePipeline: DataSourceFetching, Sendable {
   // MARK: - Configuration
 
   public struct Options: Sendable {

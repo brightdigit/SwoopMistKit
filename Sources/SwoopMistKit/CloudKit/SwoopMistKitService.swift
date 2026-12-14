@@ -47,7 +47,7 @@ public import SwoopKit
 /// 4. Use service.modifyRecords() and service.queryAllRecords() for operations
 ///
 /// This pattern allows command-line tools and servers to access CloudKit without user authentication.
-public struct SwoopMistKitService: Sendable, RecordManaging, CloudKitRecordCollection {
+public struct SwoopMistKitService: Sendable, SyncCloudKitServicing, CloudKitRecordCollection {
   public typealias RecordTypeSetType = RecordTypeSet
 
   // MARK: - CloudKitRecordCollection
