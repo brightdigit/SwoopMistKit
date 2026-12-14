@@ -52,10 +52,16 @@ public struct SyncEngine: Sendable {
   public struct SyncOptions: Sendable {
     public var dryRun: Bool = false
     public var pipelineOptions: DataSourcePipeline.Options = .init()
+    public var minimumRetentionRatio: Double = SparseSyncGuard.defaultMinimumRetentionRatio
 
-    public init(dryRun: Bool = false, pipelineOptions: DataSourcePipeline.Options = .init()) {
+    public init(
+      dryRun: Bool = false,
+      pipelineOptions: DataSourcePipeline.Options = .init(),
+      minimumRetentionRatio: Double = SparseSyncGuard.defaultMinimumRetentionRatio
+    ) {
       self.dryRun = dryRun
       self.pipelineOptions = pipelineOptions
+      self.minimumRetentionRatio = minimumRetentionRatio
     }
   }
 
@@ -139,8 +145,8 @@ public struct SyncEngine: Sendable {
 
   // MARK: - Properties
 
-  internal let cloudKitService: SwoopMistKitService
-  internal let pipeline: DataSourcePipeline
+  internal let cloudKitService: any SyncCloudKitServicing
+  internal let pipeline: any DataSourceFetching
 
   // MARK: - Initialization
 
@@ -191,6 +197,15 @@ public struct SyncEngine: Sendable {
     self.pipeline = DataSourcePipeline(
       configuration: configuration
     )
+  }
+
+  /// Initialize sync engine with custom service and pipeline dependencies for testing.
+  internal init(
+    cloudKitService: any SyncCloudKitServicing,
+    pipeline: any DataSourceFetching
+  ) {
+    self.cloudKitService = cloudKitService
+    self.pipeline = pipeline
   }
 
   // MARK: - Sync Operations
@@ -293,6 +308,20 @@ public struct SyncEngine: Sendable {
         """
       )
 
+      let existingCounts: [String: Int] = [
+        RestoreImageRecord.cloudKitRecordType: restoreNames.count,
+        XcodeVersionRecord.cloudKitRecordType: xcodeNames.count,
+        SwiftVersionRecord.cloudKitRecordType: swiftNames.count,
+        SDKVersionRecord.cloudKitRecordType: sdkNames.count,
+        SimulatorRuntimeRecord.cloudKitRecordType: runtimeNames.count,
+      ]
+      try SparseSyncGuard.validate(
+        fetchResult: fetchResult,
+        existingCounts: existingCounts,
+        options: options.pipelineOptions,
+        minimumRetentionRatio: options.minimumRetentionRatio
+      )
+
       // Classify operations for each type
       let swiftClassification = OperationClassification(
         proposedRecordNames: fetchResult.swiftVersions.map(\.recordName),
@@ -364,6 +393,13 @@ public struct SyncEngine: Sendable {
         deletedSDKVersionRecordNames: deletedSDKNames
       )
     } else {
+      try SparseSyncGuard.validate(
+        fetchResult: fetchResult,
+        existingCounts: [:],
+        options: options.pipelineOptions,
+        minimumRetentionRatio: options.minimumRetentionRatio
+      )
+
       print("\n⏭️  Step 2: Skipped (dry run)")
       print("   Would sync:")
       print("   • \(fetchResult.restoreImages.count) restore images")
