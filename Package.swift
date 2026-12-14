@@ -27,8 +27,8 @@ let package = Package(
     .executable(name: "swoopmist", targets: ["SwoopMistKitCLI"]),
   ],
   dependencies: [
-    // TODO: Temporary branch until fix/509-typed-list-tags is merged and tagged
-    .package(url: "https://github.com/brightdigit/MistKit.git", branch: "fix/509-typed-list-tags"),
+    // TODO: Temporary branch until v1.0.0-beta.7 is merged and tagged
+    .package(url: "https://github.com/brightdigit/MistKit.git", branch: "v1.0.0-beta.7"),
     .package(url: "https://github.com/brightdigit/ConfigKeyKit.git", from: "1.0.0-beta.2"),
     .package(url: "https://github.com/brightdigit/FelinePine.git", from: "1.0.0"),
     .package(url: "https://github.com/brightdigit/FelinePineSwift.git", from: "1.0.0"),
