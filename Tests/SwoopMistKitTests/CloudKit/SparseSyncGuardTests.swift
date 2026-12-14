@@ -231,4 +231,29 @@ internal struct SparseSyncGuardTests {
       options: options
     )
   }
+
+  @Test("Non-finite or out-of-range retention ratios are rejected without writes")
+  internal func invalidRetentionRatioAbortsSync() async {
+    let service = MockSyncCloudKitService(
+      existingRecordNamesByType: [
+        XcodeVersionRecord.cloudKitRecordType: Set((1...10).map { "XcodeVersion-\($0)" })
+      ]
+    )
+    let pipeline = MockDataSourcePipeline(result: .success(normalFetchResult()))
+    let engine = SyncEngine(cloudKitService: service, pipeline: pipeline)
+
+    for invalidRatio in [Double.nan, .infinity, -.infinity, -0.1, 1.5] {
+      var options = SyncEngine.SyncOptions()
+      options.minimumRetentionRatio = invalidRatio
+
+      await #expect(throws: SparseSyncError.self) {
+        try await engine.sync(options: options)
+      }
+    }
+
+    let batches = await service.batchOperationsCalled
+    let deletes = await service.deletedRecordCalls
+    #expect(batches.isEmpty)
+    #expect(deletes.isEmpty)
+  }
 }

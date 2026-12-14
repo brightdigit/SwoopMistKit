@@ -57,6 +57,10 @@ public enum SparseSyncGuard {
     minimumRetentionRatio: Double = defaultMinimumRetentionRatio,
     minimumExistingCount: Int = defaultMinimumExistingCount
   ) throws {
+    guard minimumRetentionRatio.isFinite, (0.0...1.0).contains(minimumRetentionRatio) else {
+      throw SparseSyncError.invalidMinimumRetentionRatio(minimumRetentionRatio)
+    }
+
     // A single-source run (--source) intentionally fetches only that source's subset.
     guard options.specificSource == nil else {
       return

@@ -43,6 +43,9 @@ public enum SparseSyncError: LocalizedError, Equatable, Sendable {
     minimumRatio: Double
   )
 
+  /// The configured minimum retention ratio is not a finite number in `0...1`.
+  case invalidMinimumRetentionRatio(Double)
+
   /// Human-readable description of the sparse-sync guard failure.
   public var errorDescription: String? {
     switch self {
@@ -56,6 +59,11 @@ public enum SparseSyncError: LocalizedError, Equatable, Sendable {
       return
         "Sparse-sync guard aborted sync: fetched \(fetchedCount) \(recordType) record(s), "
         + "which is below \(minimumPercent)% of the \(existingCount) existing CloudKit record(s)."
+
+    case .invalidMinimumRetentionRatio(let ratio):
+      return
+        "Sparse-sync guard configuration error: minimumRetentionRatio (\(ratio)) "
+        + "must be a finite number between 0.0 and 1.0."
     }
   }
 }
