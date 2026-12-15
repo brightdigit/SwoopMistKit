@@ -20,8 +20,7 @@ on:
   # Recommend running after testing in development
   workflow_dispatch:
 
-  # Optional: Less frequent scheduled sync for production
-  # Uncomment to enable once production is ready
+  # TODO(#54/#55): enable after the initial Production deploy + sync (#54)
   # schedule:
   #   - cron: '0 6 * * *'  # Once daily at 6:00 UTC
 
@@ -39,6 +38,8 @@ jobs:
     name: Sync to CloudKit (Production)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Restricted GitHub Environment holding CLOUDKIT_KEY_ID_PROD / CLOUDKIT_PRIVATE_KEY_PROD
+    environment: production
 
     permissions:
       contents: read  # Read repository code
@@ -51,7 +52,6 @@ jobs:
         uses: ./.github/actions/cloudkit-sync
         with:
           environment: production
-          container-id: iCloud.com.brightdigit.Swoop
           cloudkit-key-id: ${{ secrets.CLOUDKIT_KEY_ID_PROD }}
           cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY_PROD }}
           virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
