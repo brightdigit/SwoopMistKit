@@ -33,9 +33,9 @@ internal import SwoopMistKit
 
 /// Deletes only `SimulatorRuntime` records, by names computed from Apple's simulator index.
 ///
-/// A dry run unless `--confirm-delete` is passed, and Development only. Exists so records
-/// written with the old `sdkBuildNumbers` list field (brightdigit/MistKit#509) can be removed
-/// without `clear`, which deletes every record type.
+/// A dry run unless `--confirm-delete` is passed, and Development only. Kept to reset the Development
+/// `SimulatorRuntime` records after `sdkBuildNumbers` became a `LIST<STRING>`
+/// (brightdigit/SwoopMistKit#58) without `clear`, which deletes every record type.
 internal enum DeleteRuntimesCommand {
   internal static func run(_ args: [String]) async throws {
     let loader = ConfigurationLoader()

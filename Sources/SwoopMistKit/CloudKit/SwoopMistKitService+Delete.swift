@@ -38,9 +38,9 @@ public import MistKit
 extension SwoopMistKitService {
   /// Delete records of one type by name, without querying for them first
   ///
-  /// The names are computed by the caller, so this works even when the records hold
-  /// fields MistKit can't decode (brightdigit/MistKit#509): delete responses carry
-  /// no fields. A name with no record counts as `notFound`, not as a failure.
+  /// The names are computed by the caller, so this works without a query, even when
+  /// the stored records no longer match the schema (the Development reset in
+  /// brightdigit/SwoopMistKit#58): delete responses carry no fields. A name with no record counts as `notFound`, not as a failure.
   ///
   /// - Parameters:
   ///   - recordNames: The record names to delete

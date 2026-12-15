@@ -263,7 +263,7 @@ One record per platform and runtime build, from Apple's simulator index:
 | `buildNumber` | STRING | Runtime build number |
 | `isPrerelease` | INT64 | Prerelease status (0=no, 1=yes) |
 | `releaseLabel` | STRING | "Beta N", "RC N" or "Final" |
-| `sdkBuildNumbersText` | STRING | Comma-separated SDK builds the runtime maps to |
+| `sdkBuildNumbers` | LIST<STRING> | SDK builds the runtime maps to (omitted when none) |
 
 ### DataSourceMetadata
 

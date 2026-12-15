@@ -32,7 +32,7 @@ internal import MistKit
 
 /// Fixed CloudKit records for the snapshot export, as a query returns them:
 /// out of record-name order, dates with milliseconds, booleans as `INT64`,
-/// references and the comma-separated `sdkBuildNumbersText`.
+/// references and the `sdkBuildNumbers` string list.
 ///
 /// `Fixtures/release-data-snapshot-stewedtools.json` is what Stewed's
 /// `Packages/StewedTools` (`release-data-snapshot`, SwoopMistKit 1.0.0-alpha.3
@@ -148,7 +148,7 @@ internal enum SnapshotFixture {
         "buildNumber": .string(.value("23A339")),
         "isPrerelease": .int64(.value(0)),
         "releaseLabel": .string(.value("Final")),
-        "sdkBuildNumbersText": .string(.value("23A339, 23A340")),
+        "sdkBuildNumbers": .string(.list(["23A339", "23A340"])),
       ]
     ),
   ]
