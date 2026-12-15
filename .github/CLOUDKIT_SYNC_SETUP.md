@@ -100,6 +100,34 @@ The workflow runs automatically every 12 hours at:
   ![CloudKit Sync](https://github.com/brightdigit/SwoopMistKit/actions/workflows/cloudkit-sync-dev.yml/badge.svg)
   ```
 
+## Schema Deploy Order and Drift Check
+
+CloudKit Production schemas can only be added to, and deploying them is a manual step. To keep code and sync jobs from relying on fields Production does not have, always change the schema in this order:
+
+1. Edit `schema.ckdb`.
+2. Import to Development: `xcrun cktool import-schema --environment development ...` (or `Scripts/setup-cloudkit-schema.sh`).
+3. Test against Development (e.g. `swoopmist sync`).
+4. Deploy to Production: CloudKit Dashboard "Deploy Schema Changes", or `CLOUDKIT_ENVIRONMENT=production Scripts/setup-cloudkit-schema.sh`.
+5. Only then ship code, or run a sync, that uses the new fields.
+
+### Drift check (`cloudkit-schema-drift.yml`)
+
+The workflow exports the Production schema with `cktool export-schema`, normalizes it and `schema.ckdb` with `Scripts/normalize-ckdb.sh`, and fails with a diff if they differ. It runs on pull requests that touch `schema.ckdb` (or the workflow, script, or fixtures), weekly (Mondays 07:00 UTC), and on demand.
+
+- **A PR that changes `schema.ckdb` is expected to fail this check until the change is deployed to Production** (step 4). That is intentional: merge after deploying, or re-run the check once deployed. In the diff, `+` lines are committed but not deployed, `-` lines are deployed but missing from `schema.ckdb`.
+- The normalizer drops what `cktool export-schema` emits but the committed file omits (the `Users` system record type and `___createTime`/`___createdBy`/`___etag`/`___modTime`/`___modifiedBy`), and ignores comments, whitespace, ordering, and quoting. `___recordID` only counts when `QUERYABLE`.
+- If Production has no schema deployed yet, the export contains only system types, so the check fails showing every record type as undeployed until the first deploy (#54).
+- The fixture tests (`Scripts/test-normalize-ckdb.sh`, fixtures in `Tests/fixtures/ckdb/`) always run and need no secrets.
+- When the token is unavailable (pull requests from forks), the drift job skips with a `::notice::`.
+
+### CLOUDKIT_MANAGEMENT_TOKEN secret and CLOUDKIT_TEAM_ID variable
+
+1. In the CloudKit Dashboard, open **Settings → Tokens & Keys → CloudKit Web Services Management Tokens** (or Xcode's account settings), and create a management token for the team. It is account-scoped; use a dedicated account or a read-capable token where possible.
+2. In GitHub, go to **Settings → Secrets and variables → Actions → Secrets**, and add the repository secret `CLOUDKIT_MANAGEMENT_TOKEN` with the token value.
+3. Under the **Variables** tab, add the repository variable `CLOUDKIT_TEAM_ID` (your 10-character Apple Developer Team ID, e.g. `MLT7M394S7`). It is not sensitive; a secret of the same name is used as a fallback.
+
+The workflow only runs read-only `cktool` commands (`save-token`, `export-schema`); it never imports or deploys. Locally, `xcrun cktool save-token` stores the same token for `xcrun cktool export-schema --environment production`.
+
 ## Troubleshooting
 
 ### Authentication Failed
