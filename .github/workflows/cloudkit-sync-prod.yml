@@ -1,11 +1,11 @@
 # Production CloudKit Sync Workflow
 #
-# Syncs data to CloudKit production environment. Manual trigger only for controlled
-# production deploys. Recommend testing in development first.
+# Syncs data to CloudKit production environment once a day, plus manual runs.
+# Schema changes must be deployed to Production before code that uses them ships.
 #
 # **Trigger Strategy**:
-# - Manual only (workflow_dispatch) for explicit production control
-# - Optional scheduled sync available (commented out until production ready)
+# - Scheduled: daily at a randomized minute (avoids GitHub "thundering herd")
+# - Manual (workflow_dispatch) for explicit production runs
 #
 # **Concurrency**: cancel-in-progress (prevents race conditions)
 #
@@ -16,13 +16,12 @@
 name: Scheduled CloudKit Sync (Production)
 
 on:
-  # Manual trigger only for production
-  # Recommend running after testing in development
+  # Manual trigger for explicit production runs
   workflow_dispatch:
 
-  # TODO(#54/#55): enable after the initial Production deploy + sync (#54)
-  # schedule:
-  #   - cron: '0 6 * * *'  # Once daily at 6:00 UTC
+  # Daily Production sync (#55), enabled after the initial Production deploy + sync (#54)
+  schedule:
+    - cron: '37 6 * * *'  # 06:37 UTC
 
 # Prevent concurrent sync runs
 # Why cancel-in-progress?
