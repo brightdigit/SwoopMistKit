@@ -33,7 +33,7 @@ internal import SwoopKit
 ///
 /// Prevents a partial or empty upstream response from overwriting or deleting good records
 /// in CloudKit (particularly Production).
-public enum SparseSyncGuard {
+public enum SparseSyncGuard: Sendable {
   /// Default minimum ratio of fetched records to existing CloudKit records (`0.5` = 50%).
   public static let defaultMinimumRetentionRatio: Double = 0.5
 
@@ -94,9 +94,22 @@ public enum SparseSyncGuard {
       ),
     ]
 
+    // Existing CloudKit records carry no source information, so when a provider that
+    // contributes RestoreImages is intentionally excluded (--no-betas, --no-apple-wiki, or
+    // a library-level exclusion) the fetched and existing counts are not comparable.
+    // The ratio check is skipped for RestoreImages in that case; the empty check still applies.
+    let restoreImageSourcesExcluded =
+      !options.includeBetaReleases || !options.includeAppleDB || !options.includeTheAppleWiki
+
     for check in checks where check.enabled {
       if check.fetchedCount == 0 {
         throw SparseSyncError.emptyFetch(recordType: check.recordType)
+      }
+
+      if check.recordType == RestoreImageRecord.cloudKitRecordType,
+        restoreImageSourcesExcluded
+      {
+        continue
       }
 
       let existingCount = existingCounts[check.recordType] ?? 0
