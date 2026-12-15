@@ -1,0 +1,19 @@
+# Hand-written style: comments, quoted names, aligned columns, own field order.
+DEFINE SCHEMA
+
+RECORD TYPE Widget (
+    "___recordID"   REFERENCE QUERYABLE,
+    "name"          STRING QUERYABLE SORTABLE SEARCHABLE,  // trailing comment
+    "count"         INT64,
+    "releasedAt"    TIMESTAMP QUERYABLE SORTABLE,
+
+    GRANT WRITE, READ, CREATE TO "_creator",
+    GRANT READ TO "_world"
+);
+
+RECORD TYPE Gadget (
+    "___recordID"   REFERENCE QUERYABLE,
+    "label"         STRING,
+
+    GRANT READ, CREATE, WRITE TO "_creator"
+);
