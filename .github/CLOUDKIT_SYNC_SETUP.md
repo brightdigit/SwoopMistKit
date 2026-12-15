@@ -73,7 +73,7 @@ The CloudKit container ID defaults to `iCloud.com.brightdigit.Swoop`, set once a
 
 #### Production Schedule
 
-`cloudkit-sync-prod.yml` is currently manual-only (`workflow_dispatch`). The daily schedule (`0 6 * * *`) is commented out and will be enabled after the initial Production deploy and sync are complete (#54, tracked in #55).
+`cloudkit-sync-prod.yml` runs daily at 06:37 UTC (`37 6 * * *`) and can also be run manually (`workflow_dispatch`). The schedule was enabled after the initial Production deploy and sync (#54, #55); deploy any `schema.ckdb` change to Production before merging code that writes the new fields.
 
 ### 3. Verify Setup
 
