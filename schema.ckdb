@@ -82,7 +82,7 @@ RECORD TYPE SimulatorRuntime (
     "buildNumber"            STRING QUERYABLE SORTABLE,
     "isPrerelease"           INT64 QUERYABLE,
     "releaseLabel"           STRING,
-    "sdkBuildNumbersText"    STRING,
+    "sdkBuildNumbers"        LIST<STRING>,
 
     GRANT READ, CREATE, WRITE TO "_creator",
     GRANT READ, CREATE, WRITE TO "Syncer",
