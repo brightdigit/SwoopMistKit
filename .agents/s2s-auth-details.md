@@ -19,7 +19,7 @@ Server-to-Server authentication allows backend services, scripts, or CLI tools t
 2. **Register public key** in CloudKit Dashboard, receive Key ID
 3. **Sign requests** using private key and Key ID (handled by MistKit)
 4. **CloudKit authenticates** requests as the developer/"_creator" role
-5. **Schema permissions** grant access based on the "_creator" and custom "Syncer" roles. The S2S key's account must be assigned `Syncer` in the CloudKit Console; `_icloud` and `_world` are read-only
+5. **Schema permissions** grant access based on the "_creator" and custom "Syncer" roles. The keys are created by a dedicated CI Apple ID, which must be assigned `Syncer` in the CloudKit Console in each environment (`.github/CLOUDKIT_ACCESS_SETUP.md`); `_icloud` and `_world` are read-only
 
 ## SwoopMistKitService Implementation Pattern
 
