@@ -59,10 +59,25 @@ let package = Package(
       ],
       swiftSettings: swiftSettings
     ),
+    .target(
+      name: "SwoopMistKitCLICore",
+      dependencies: [
+        .target(name: "SwoopMistKit")
+      ],
+      swiftSettings: swiftSettings
+    ),
     .executableTarget(
       name: "SwoopMistKitCLI",
       dependencies: [
-        .target(name: "SwoopMistKit")
+        .target(name: "SwoopMistKitCLICore")
+      ],
+      swiftSettings: swiftSettings
+    ),
+    .testTarget(
+      name: "SwoopMistKitCLICoreTests",
+      dependencies: [
+        .target(name: "SwoopMistKitCLICore"),
+        .target(name: "SwoopMistKit"),
       ],
       swiftSettings: swiftSettings
     ),

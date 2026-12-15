@@ -38,6 +38,9 @@ internal import SwoopMistKit
 /// (brightdigit/SwoopMistKit#58) without `clear`, which deletes every record type.
 internal enum DeleteRuntimesCommand {
   internal static func run(_ args: [String]) async throws {
+    // Help never needs credentials: answer it before loading configuration.
+    if CommandHelp.printIfRequested(args, for: CommandHelp.deleteRuntimes) { return }
+
     let loader = ConfigurationLoader()
     let rawConfig = try await loader.loadConfiguration()
     let config = try rawConfig.validated()

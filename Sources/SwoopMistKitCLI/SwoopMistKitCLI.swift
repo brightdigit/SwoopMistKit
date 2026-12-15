@@ -28,38 +28,12 @@
 //
 
 internal import Foundation
+internal import SwoopMistKitCLICore
 
 @main
 internal struct SwoopMistKitCLI {
-  internal static func main() async throws {
-    let args = Array(CommandLine.arguments.dropFirst())
-    let command = args.first ?? "sync"
-
-    switch command {
-    case "sync":
-      try await SyncCommand.run(args)
-    case "status":
-      try await StatusCommand.run(args)
-    case "list":
-      try await ListCommand.run(args)
-    case "export":
-      try await ExportCommand.run(args)
-    case "clear":
-      try await ClearCommand.run(args)
-    case "delete-runtimes":
-      try await DeleteRuntimesCommand.run(args)
-    default:
-      print("Error: Unknown command '\(command)'")
-      print("")
-      print("Available commands:")
-      print("  sync    - Sync data to CloudKit")
-      print("  status  - Show CloudKit data source status")
-      print("  list    - List CloudKit records")
-      print("  export  - Export CloudKit data to JSON")
-      print("  clear   - Clear all CloudKit records")
-      print("  delete-runtimes - Delete only SimulatorRuntime records")
-      print("                    (a dry run unless --confirm-delete)")
-      Foundation.exit(1)
-    }
+  internal static func main() async {
+    let code = await CLIRunner.run(Array(CommandLine.arguments.dropFirst()))
+    Foundation.exit(code)
   }
 }
