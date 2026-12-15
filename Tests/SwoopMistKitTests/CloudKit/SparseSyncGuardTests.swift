@@ -246,8 +246,17 @@ internal struct SparseSyncGuardTests {
       var options = SyncEngine.SyncOptions()
       options.minimumRetentionRatio = invalidRatio
 
-      await #expect(throws: SparseSyncError.self) {
-        try await engine.sync(options: options)
+      do {
+        _ = try await engine.sync(options: options)
+        Issue.record("Expected invalidMinimumRetentionRatio for \(invalidRatio)")
+      } catch let error as SparseSyncError {
+        // Case pattern: NaN != NaN, so the associated value can't be compared with ==.
+        if case .invalidMinimumRetentionRatio = error {
+          continue
+        }
+        Issue.record("Wrong SparseSyncError for \(invalidRatio): \(error)")
+      } catch {
+        Issue.record("Unexpected error for \(invalidRatio): \(error)")
       }
     }
 
