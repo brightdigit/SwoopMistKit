@@ -11,6 +11,8 @@ CloudKit schemas use a declarative language defined in `.ckdb` files:
 ```text
 DEFINE SCHEMA
 
+CREATE ROLE Syncer;
+
 RECORD TYPE RestoreImage (
     "version"                STRING QUERYABLE SORTABLE SEARCHABLE,
     "buildNumber"            STRING QUERYABLE SORTABLE,
@@ -26,7 +28,8 @@ RECORD TYPE RestoreImage (
     "sourceUpdatedAt"        TIMESTAMP,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE, WRITE TO "_icloud",
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
     GRANT READ TO "_world"
 );
 ```
@@ -75,19 +78,21 @@ CloudKit doesn't have a native boolean type.
 
 ## Permission Requirements for Server-to-Server Auth
 
-**Critical:** S2S authentication requires BOTH `_creator` AND `_icloud` permissions:
+**Critical:** `_world` and `_icloud` are read-only. Only `_creator` and the custom `Syncer` role can write. Every record type uses the same grants, and the schema declares the role with `CREATE ROLE Syncer;` after `DEFINE SCHEMA`:
 
 ```text
 GRANT READ, CREATE, WRITE TO "_creator",
-GRANT READ, CREATE, WRITE TO "_icloud",
+GRANT READ, CREATE, WRITE TO "Syncer",
+GRANT READ TO "_icloud",
 GRANT READ TO "_world"
 ```
 
-**Why both are required:**
-- `_creator` - S2S keys authenticate as the developer/application
-- `_icloud` - Required for public database operations
+**Why:**
+- `_icloud` is any signed-in iCloud user, and the CloudKit Web Services API token ships inside client apps, so it must not be able to create or edit release data.
+- `Syncer` - the account that the server-to-server key acts as must have this role. The role is declared in the schema, but assigning it is a manual step in the CloudKit Console (Security Roles, per environment).
+- `_world` - public read access for every record type.
 
-**Common mistake:** Only granting to one role results in `ACCESS_DENIED` errors.
+**Common mistake:** If the S2S key's account lacks the `Syncer` role, writes fail with `ACCESS_DENIED`. Importing the schema does not assign the role.
 
 ## cktool Commands Reference
 
@@ -262,7 +267,7 @@ CloudKit uses different tokens for different purposes:
    ```bash
    xcrun cktool export-schema --environment development | grep -A 2 "GRANT"
    ```
-   Should show both `_creator` and `_icloud` with CREATE, READ, WRITE
+   Should show `_creator` and `Syncer` with CREATE, READ, WRITE, and `_icloud` and `_world` with READ only. Also confirm the S2S key's account has the `Syncer` role in the CloudKit Console
 
 2. **Verify field types match your code:**
    Export schema and compare field types to your `toCloudKitFields()` implementation

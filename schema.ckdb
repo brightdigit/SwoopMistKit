@@ -1,5 +1,7 @@
 DEFINE SCHEMA
 
+CREATE ROLE Syncer;
+
 RECORD TYPE RestoreImage (
     "___recordID"            REFERENCE QUERYABLE,
     "version"                STRING QUERYABLE SORTABLE SEARCHABLE,
@@ -16,7 +18,8 @@ RECORD TYPE RestoreImage (
     "sourceUpdatedAt"        TIMESTAMP QUERYABLE SORTABLE,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE, WRITE TO "_icloud",
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
     GRANT READ TO "_world"
 );
 
@@ -35,7 +38,9 @@ RECORD TYPE XcodeVersion (
     "notes"                  STRING,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE TO "_icloud"
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
+    GRANT READ TO "_world"
 );
 
 RECORD TYPE SwiftVersion (
@@ -47,7 +52,8 @@ RECORD TYPE SwiftVersion (
     "notes"                  STRING,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE, WRITE TO "_icloud",
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
     GRANT READ TO "_world"
 );
 
@@ -64,7 +70,9 @@ RECORD TYPE SDKVersion (
     "supersededAt"           TIMESTAMP QUERYABLE SORTABLE,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE TO "_icloud"
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
+    GRANT READ TO "_world"
 );
 
 RECORD TYPE SimulatorRuntime (
@@ -77,7 +85,9 @@ RECORD TYPE SimulatorRuntime (
     "sdkBuildNumbers"        LIST<STRING>,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE TO "_icloud"
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
+    GRANT READ TO "_world"
 );
 
 RECORD TYPE DataSourceMetadata (
@@ -91,6 +101,7 @@ RECORD TYPE DataSourceMetadata (
     "lastError"              STRING,
 
     GRANT READ, CREATE, WRITE TO "_creator",
-    GRANT READ, CREATE, WRITE TO "_icloud",
+    GRANT READ, CREATE, WRITE TO "Syncer",
+    GRANT READ TO "_icloud",
     GRANT READ TO "_world"
 );
