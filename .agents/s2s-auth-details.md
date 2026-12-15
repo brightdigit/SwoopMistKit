@@ -19,7 +19,7 @@ Server-to-Server authentication allows backend services, scripts, or CLI tools t
 2. **Register public key** in CloudKit Dashboard, receive Key ID
 3. **Sign requests** using private key and Key ID (handled by MistKit)
 4. **CloudKit authenticates** requests as the developer/"_creator" role
-5. **Schema permissions** grant access based on "_creator" and "_icloud" roles
+5. **Schema permissions** grant access based on the "_creator" and custom "Syncer" roles. The S2S key's account must be assigned `Syncer` in the CloudKit Console; `_icloud` and `_world` are read-only
 
 ## SwoopMistKitService Implementation Pattern
 
@@ -188,15 +188,17 @@ export CLOUDKIT_KEY_ID="your-key-id-here"
 }
 ```
 
-**Cause:** Schema permissions don't grant CREATE to `_creator` and `_icloud`
+**Cause:** Schema permissions don't grant CREATE to `_creator` and `Syncer`, or the S2S key's account has not been assigned the `Syncer` role in the CloudKit Console
 
-**Solution:** Update schema with both permission grants:
+**Solution:** Update the schema with these grants (and declare the role with `CREATE ROLE Syncer;`), then assign `Syncer` to the S2S key's account in the Console:
 ```text
 GRANT READ, CREATE, WRITE TO "_creator",
-GRANT READ, CREATE, WRITE TO "_icloud",
+GRANT READ, CREATE, WRITE TO "Syncer",
+GRANT READ TO "_icloud",
+GRANT READ TO "_world"
 ```
 
-**Critical:** Both roles are required. Only granting to one causes ACCESS_DENIED errors.
+**Critical:** `_icloud` and `_world` are read-only. Granting write to `_icloud` would let any signed-in iCloud user edit release data.
 
 ## Operation Types and Permissions
 
