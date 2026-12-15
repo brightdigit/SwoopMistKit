@@ -95,7 +95,7 @@ Every option can also be set with an environment variable named `SWOOP_` plus th
 | `SwiftVersion` | version | |
 | `XcodeVersion` | build number | `minimumMacOS` → RestoreImage, `includedSwiftVersion` → SwiftVersion |
 | `SDKVersion` | platform + build | `xcodeVersion` → XcodeVersion, `supersededBy` → the final SDK (for betas) |
-| `SimulatorRuntime` | platform + build | none; `sdkBuildNumbersText` lists its SDK builds |
+| `SimulatorRuntime` | platform + build | none; `sdkBuildNumbers` lists its SDK builds |
 | `DataSourceMetadata` | source + record type | |
 
 Record names are deterministic and every write is a `.forceReplace`, so repeated syncs update records instead of duplicating them. Records are uploaded in reference order, at most 200 operations per request.
