@@ -89,10 +89,10 @@ GRANT READ TO "_world"
 
 **Why:**
 - `_icloud` is any signed-in iCloud user, and the CloudKit Web Services API token ships inside client apps, so it must not be able to create or edit release data.
-- `Syncer` - the account that the server-to-server key acts as must have this role. The role is declared in the schema, but assigning it is a manual step in the CloudKit Console (Security Roles, per environment).
+- `Syncer` - the account that the server-to-server key acts as must have this role. The keys belong to a dedicated CI Apple ID, not a personal account. The role is declared in the schema, but assigning it is a manual step in the CloudKit Console, per environment: it lives in the `roles` field of that account's `Users` record. `schema.ckdb` indexes `Users` (`___recordID` QUERYABLE, `___createTime` QUERYABLE SORTABLE) so the Console can list users. Follow `.github/CLOUDKIT_ACCESS_SETUP.md`.
 - `_world` - public read access for every record type.
 
-**Common mistake:** If the S2S key's account lacks the `Syncer` role, writes fail with `ACCESS_DENIED`. Importing the schema does not assign the role.
+**Common mistake:** If the S2S key's account lacks the `Syncer` role, writes fail with `ACCESS_DENIED`. Importing the schema does not assign the role. `swoopmist sync` and `delete-runtimes` print a 🔒 hint (`CloudKitAccessDeniedHint`) when this happens.
 
 ## cktool Commands Reference
 

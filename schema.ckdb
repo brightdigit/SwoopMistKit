@@ -105,3 +105,15 @@ RECORD TYPE DataSourceMetadata (
     GRANT READ TO "_icloud",
     GRANT READ TO "_world"
 );
+
+// System Users type: indexed so the CloudKit Console can list user records and
+// find the CI account's record (newest ___createTime) to assign it the Syncer
+// role through its `roles` field. Grants match CloudKit's defaults.
+RECORD TYPE Users (
+    "___createTime"          TIMESTAMP QUERYABLE SORTABLE,
+    "___recordID"            REFERENCE QUERYABLE,
+    "roles"                  LIST<INT64>,
+
+    GRANT WRITE TO "_creator",
+    GRANT READ TO "_world"
+);

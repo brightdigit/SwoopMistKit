@@ -296,7 +296,9 @@ GRANT READ TO "_world"
 ```
 
 Importing the schema declares the role but does not assign it. In the CloudKit Console,
-assign `Syncer` to the account that your Server-to-Server key acts as, in each environment.
+assign `Syncer` to the account that your Server-to-Server key acts as, in each environment. Create the
+keys with a dedicated CI Apple ID rather than a personal one, because that account owns every record the
+key creates. The repository's `.github/CLOUDKIT_ACCESS_SETUP.md` walks through the setup.
 Without it, writes fail with `ACCESS_DENIED`.
 
 ---
