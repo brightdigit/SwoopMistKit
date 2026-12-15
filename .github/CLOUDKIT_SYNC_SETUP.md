@@ -53,21 +53,27 @@ This document explains how to configure the scheduled CloudKit sync workflow.
 
 - Click **Add secret**
 
-#### Optional: Separate Keys for Production (Advanced)
+#### Production Keys and the `production` GitHub Environment
 
-For enhanced security in production environments, you can optionally use separate keys:
-
-**Benefits:**
-- Compromised dev key doesn't affect production
-- Different access controls per environment
-- Independent key rotation schedules
+The Production sync (`cloudkit-sync-prod.yml`) uses a separate S2S key and reads its secrets from a restricted GitHub Environment named `production`.
 
 **Setup:**
-- Create a second S2S key in CloudKit Dashboard for production
-- Add `CLOUDKIT_PROD_KEY_ID` and `CLOUDKIT_PROD_PRIVATE_KEY` secrets
-- Update workflow to use prod secrets when `CLOUDKIT_ENVIRONMENT: production`
+- Create a second S2S key in the CloudKit Dashboard for the Production environment
+- In **Settings > Environments**, create an environment named `production` (optionally add required reviewers or branch restrictions)
+- Add these secrets to the `production` environment (not as repository secrets):
+  - `CLOUDKIT_KEY_ID_PROD`
+  - `CLOUDKIT_PRIVATE_KEY_PROD`
+- `VIRTUALBUDDY_API_KEY` remains a repository secret shared with the development workflow
 
-This is optional and recommended only for production deployments with real user data.
+The Production job declares `environment: production`, which is what makes these secrets available to it.
+
+#### Container ID
+
+The CloudKit container ID defaults to `iCloud.com.brightdigit.Swoop`, set once as the default of the `container-id` input in `.github/actions/cloudkit-sync/action.yml`. Workflows do not need to pass it; override it with `container-id:` only for a different container.
+
+#### Production Schedule
+
+`cloudkit-sync-prod.yml` is currently manual-only (`workflow_dispatch`). The daily schedule (`0 6 * * *`) is commented out and will be enabled after the initial Production deploy and sync are complete (#54, tracked in #55).
 
 ### 3. Verify Setup
 
@@ -193,7 +199,7 @@ This workflow currently uses the **development** CloudKit environment:
 
 **Switching to Production** (when ready):
 
-Simply change the environment variable in `.github/workflows/cloudkit-sync.yml`:
+Simply change the environment variable in `.github/workflows/cloudkit-sync-dev.yml`:
 
 ```yaml
 - name: Run CloudKit sync
@@ -224,7 +230,7 @@ The workflow respects these intervals to avoid overwhelming data sources.
 
 ### Changing Sync Frequency
 
-Edit `.github/workflows/cloudkit-sync.yml`:
+Edit `.github/workflows/cloudkit-sync-dev.yml`:
 
 ```yaml
 schedule:
