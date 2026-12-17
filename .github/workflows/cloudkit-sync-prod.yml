@@ -35,13 +35,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Finds the binary for this commit, or builds it, outside the sync's time limit
+  binary:
+    name: Get swoopmist
+    uses: ./.github/workflows/swoopmist-build.yml
+    permissions:
+      contents: read
+      actions: read  # Look up existing binaries
+    with:
+      reuse: true
+
   sync-prod:
     name: Sync to CloudKit (Production)
+    needs: binary
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # About 29 minutes, mostly VirtualBuddy's rate limit
 
     permissions:
       contents: read  # Read repository code
+      actions: read  # Download the binary from another run
 
     steps:
       - name: Checkout repository
@@ -56,3 +68,4 @@ jobs:
           cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY_PROD }}
           virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
           enable-export: 'false'  # Optional: export is only for data audit, summary comes from sync
+          binary-run-id: ${{ needs.binary.outputs.run-id }}
