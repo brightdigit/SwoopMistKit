@@ -132,7 +132,7 @@ The workflow runs automatically every 12 hours at:
 - Check if dependencies are accessible (MistKit, SwoopKit)
 - Verify Package.resolved is committed to repository
 - Review workflow logs for specific compilation errors
-- Try clearing the cache: Delete the cache key in Actions → Caches
+- The build runs in the **Get swoopmist** job, before the sync starts
 
 ### Network Timeout
 
@@ -169,24 +169,17 @@ The workflow runs automatically every 12 hours at:
 
 ### Resource Usage
 
-- **Estimated runtime:**
-  - First run (cache miss): 8-12 minutes
-  - Subsequent runs (cache hit): 2-4 minutes
-- **Frequency:** 2 runs per day = 60 runs per month
-- **GitHub Actions usage:** ~120-240 Linux minutes per month
-- **Cost:** Well within GitHub free tier (2,000 minutes/month)
+- **Sync job:** about 29 minutes, with a 45-minute limit. Most of it is VirtualBuddy's signing checks, which are rate limited.
+- **Build job:** about 4 minutes, only when there's no binary for the commit yet
+- **Frequency:** Development syncs 3 times a day, about 90 runs and 2,600 Linux minutes per month
 
-### Build Caching
+### Binary Reuse
 
-The workflow caches the Swift build directory (`.build`) to speed up subsequent runs:
-- Cache key: Based on `Package.resolved` file hash
-- Cache invalidation: Automatic when dependencies change
-- Cache size: ~50-100 MB
+Each sync first runs the **Get swoopmist** job (`swoopmist-build.yml`):
+- It looks for a `swoopmist-binary` artifact built from the exact commit being synced, and reuses it.
+- If there isn't one, or it has expired (after 90 days), it builds one in a separate job. Later syncs of the same commit reuse it.
 
-To clear the cache:
-1. Go to: **Actions → Caches**
-2. Find caches starting with `Linux-swift-build-`
-3. Click delete icon
+To force a new build, run **Build swoopmist Binary** manually on the branch. The next sync uses the newest one.
 
 ## CloudKit Considerations
 
