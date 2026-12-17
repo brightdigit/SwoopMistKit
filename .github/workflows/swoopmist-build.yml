@@ -9,6 +9,18 @@ on:
   # Allow manual trigger
   workflow_dispatch:
 
+  # Called by the CloudKit sync workflows to get a binary for their commit
+  workflow_call:
+    inputs:
+      reuse:
+        description: 'Skip the build when a binary for this exact commit already exists'
+        type: boolean
+        default: false
+    outputs:
+      run-id:
+        description: 'ID of the workflow run that holds the swoopmist-binary artifact'
+        value: ${{ jobs.find.outputs.run-id || github.run_id }}
+
   # Build on PRs for validation (only PRs targeting main)
   pull_request:
     branches:
@@ -19,13 +31,54 @@ on:
 # - Newer code changes supersede older builds
 # - Saves CI minutes by canceling outdated builds
 # - Each branch gets independent builds via ${{ github.ref }}
+# - github.workflow is the caller's name when a sync calls this workflow, so a sync's
+#   build and a standalone build of the same ref don't cancel each other
 concurrency:
-  group: swoopmist-build-${{ github.ref }}
+  group: swoopmist-build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Only for callers that pass `reuse: true`; every other trigger always builds.
+  find:
+    name: Find existing binary
+    if: inputs.reuse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      actions: read  # List artifacts
+
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+
+    steps:
+      - name: Look for a binary built from this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Match the commit, not the branch, so a sync never runs an outdated binary.
+          # Artifacts from forks are ignored. A failed lookup just means we build.
+          RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=swoopmist-binary&per_page=100" \
+            | jq -r --arg sha "$GITHUB_SHA" '
+                [.artifacts[]
+                  | select(.expired | not)
+                  | select(.workflow_run.head_sha == $sha)
+                  | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
+                | sort_by(.created_at) | last | .workflow_run.id // empty') || RUN_ID=""
+
+          if [ -n "$RUN_ID" ]; then
+            echo "✅ Reusing the binary from run $RUN_ID"
+          else
+            echo "No binary for $GITHUB_SHA; building one"
+          fi
+          echo "run-id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build swoopmist
+    needs: find
+    # `find` is skipped unless reuse is requested, so don't require it to succeed
+    if: ${{ !cancelled() && needs.find.outputs.run-id == '' }}
     runs-on: ubuntu-latest
     container: swift:6.4-noble
     timeout-minutes: 20
@@ -83,6 +136,6 @@ jobs:
           # Why 90 days?
           # - Free repos get 90 days maximum retention
           # - Provides 3x safety margin for 3x daily syncs
-          # - Fallback build handles expiration gracefully
+          # - Syncs rebuild the binary if it has expired
           retention-days: 90
           if-no-files-found: error
