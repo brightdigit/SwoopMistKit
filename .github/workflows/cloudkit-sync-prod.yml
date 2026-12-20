@@ -49,6 +49,7 @@ jobs:
     name: Sync to CloudKit (Production)
     needs: binary
     runs-on: ubuntu-latest
+    environment: production  # The Production key and VirtualBuddy secrets live in this environment
     timeout-minutes: 45  # About 29 minutes, mostly VirtualBuddy's rate limit
 
     permissions:
