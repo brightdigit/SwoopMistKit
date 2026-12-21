@@ -73,7 +73,7 @@ internal struct SimulatorRuntimeRecordCloudKitTests {
     #expect(SimulatorRuntimeRecord.cloudKitRecordType == "SimulatorRuntime")
   }
 
-  @Test("Fields hold the label as text, isPrerelease as INT64 and the SDK builds as text")
+  @Test("Fields hold the label as text, isPrerelease as INT64 and the SDK builds as a string list")
   internal func fields() {
     let fields = Self.duoFinal.toCloudKitFields()
     #expect(fields["platform"] == .string(.value("iOS")))
@@ -81,28 +81,16 @@ internal struct SimulatorRuntimeRecordCloudKitTests {
     #expect(fields["buildNumber"] == .string(.value("24B91016s")))
     #expect(fields["isPrerelease"] == .int64(.value(0)))
     #expect(fields["releaseLabel"] == .string(.value("Final")))
-    // MistKit#509: a comma-separated STRING under a new name, never a LIST<STRING>.
-    #expect(fields["sdkBuildNumbersText"] == .string(.value("24B113,24B8118")))
-    #expect(fields["sdkBuildNumbers"] == nil)
+    #expect(fields["sdkBuildNumbers"] == .string(.list(["24B113", "24B8118"])))
+    #expect(fields["sdkBuildNumbersText"] == nil)
 
-    #expect(Self.singleSDK.toCloudKitFields()["sdkBuildNumbersText"] == .string(.value("24B113")))
+    #expect(Self.singleSDK.toCloudKitFields()["sdkBuildNumbers"] == .string(.list(["24B113"])))
 
     let rcFields = Self.releaseCandidate.toCloudKitFields()
     #expect(rcFields["isPrerelease"] == .int64(.value(1)))
     #expect(rcFields["releaseLabel"] == .string(.value("RC 1")))
-    #expect(rcFields["sdkBuildNumbersText"] == nil)
+    // An empty list is omitted, not written.
     #expect(rcFields["sdkBuildNumbers"] == nil)
-  }
-
-  @Test("No field value is a list, so MistKit can decode the responses (MistKit#509)")
-  internal func noListFields() {
-    for record in [Self.duoFinal, Self.singleSDK, Self.releaseCandidate] {
-      for value in record.toCloudKitFields().values {
-        if value.isList {
-          Issue.record("\(record.recordName) has a list field")
-        }
-      }
-    }
   }
 
   @Test("Records round-trip through CloudKit fields: several, one and no SDK builds")
@@ -112,24 +100,10 @@ internal struct SimulatorRuntimeRecordCloudKitTests {
     }
   }
 
-  @Test(
-    "SDK build text splits on commas and ignores blanks",
-    arguments: [
-      (String?.none, [String]()),
-      ("", []),
-      ("24B113", ["24B113"]),
-      ("24B113,24B8118", ["24B113", "24B8118"]),
-      (" 24B113 , ,24B8118,", ["24B113", "24B8118"]),
-    ]
-  )
-  internal func sdkBuildText(text: String?, builds: [String]) {
-    #expect(SimulatorRuntimeRecord.sdkBuildNumbers(fromText: text) == builds)
-  }
-
-  @Test("An empty SDK build text field maps to no SDK builds")
-  internal func emptyText() {
+  @Test("An empty STRING_LIST field maps to no SDK builds")
+  internal func emptyList() {
     var fields = Self.releaseCandidate.toCloudKitFields()
-    fields["sdkBuildNumbersText"] = .string(.value(""))
+    fields["sdkBuildNumbers"] = .string(.list([]))
     let info = RecordInfo(
       recordName: "SimulatorRuntime-watchOS-24S116",
       recordType: "SimulatorRuntime",
@@ -137,6 +111,30 @@ internal struct SimulatorRuntimeRecordCloudKitTests {
       fields: fields
     )
     #expect(SimulatorRuntimeRecord.from(recordInfo: info)?.sdkBuildNumbers.isEmpty == true)
+  }
+
+  @Test("A recorded records/query record with a STRING_LIST field decodes into the record")
+  internal func decodesQueryResponse() throws {
+    // A record as `records/query` returns it; fields use CloudKit's `{"value", "type"}` shape.
+    // MistKit's own tests cover the HTTP response path (`CloudKitServiceTests.TypedListResponses`).
+    let json = """
+      {
+        "recordName": "SimulatorRuntime-iOS-24B91016s",
+        "recordType": "SimulatorRuntime",
+        "recordChangeTag": "tag-1",
+        "fields": {
+          "platform": {"value": "iOS", "type": "STRING"},
+          "version": {"value": "27.2", "type": "STRING"},
+          "buildNumber": {"value": "24B91016s", "type": "STRING"},
+          "isPrerelease": {"value": 0, "type": "INT64"},
+          "releaseLabel": {"value": "Final", "type": "STRING"},
+          "sdkBuildNumbers": {"value": ["24B113", "24B8118"], "type": "STRING_LIST"}
+        }
+      }
+      """
+    let info = try JSONDecoder().decode(RecordInfo.self, from: Data(json.utf8))
+    #expect(info.fields["sdkBuildNumbers"] == .string(.list(["24B113", "24B8118"])))
+    #expect(SimulatorRuntimeRecord.from(recordInfo: info) == Self.duoFinal)
   }
 
   @Test("A missing or unknown label doesn't map")
