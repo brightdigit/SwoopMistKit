@@ -65,7 +65,6 @@
 # - uses: ./.github/actions/cloudkit-sync
 #   with:
 #     environment: development
-#     container-id: iCloud.com.brightdigit.Swoop
 #     cloudkit-key-id: ${{ secrets.CLOUDKIT_KEY_ID }}
 #     cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY }}
 #     virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
@@ -78,7 +77,6 @@
 # - uses: ./.github/actions/cloudkit-sync
 #   with:
 #     environment: production
-#     container-id: iCloud.com.brightdigit.Swoop
 #     cloudkit-key-id: ${{ secrets.CLOUDKIT_KEY_ID_PROD }}
 #     cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY_PROD }}
 #     virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
@@ -111,8 +109,9 @@ inputs:
     description: 'CloudKit environment (development or production)'
     required: true
   container-id:
-    description: 'CloudKit container ID'
-    required: true
+    description: 'CloudKit container ID (defaults to the Swoop container)'
+    required: false
+    default: 'iCloud.com.brightdigit.Swoop'
   cloudkit-key-id:
     description: 'CloudKit S2S key ID'
     required: true
