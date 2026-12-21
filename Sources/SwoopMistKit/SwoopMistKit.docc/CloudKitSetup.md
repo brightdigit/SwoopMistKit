@@ -178,7 +178,7 @@ xcrun cktool export-schema \
 cat current-schema.ckdb | grep -A 2 "GRANT"
 ```
 
-You should see the grants from `schema.ckdb`: `READ, CREATE, WRITE` for `_creator` on every
+You should see the grants from `schema.ckdb`: `READ, CREATE, WRITE` for `_creator` and `Syncer` on every
 record type; "Critical Schema Permissions" below covers the rest.
 
 ---
@@ -283,23 +283,23 @@ Fetch metadata and throttling information:
 
 ## Critical Schema Permissions
 
-A Server-to-Server key creates records as `_creator` but also needs `CREATE` on
-`_icloud`; granting only one role results in `ACCESS_DENIED` errors. `schema.ckdb` uses
-two patterns:
+`_world` and `_icloud` have read-only access on every record type, because `_icloud` is any
+signed-in iCloud user and the Web Services API token ships inside client apps. Writes go
+through `_creator` and a custom `Syncer` security role, which `schema.ckdb` declares with
+`CREATE ROLE Syncer;`. Every record type uses the same grants:
 
 ```text
-// RestoreImage, SwiftVersion, DataSourceMetadata
 GRANT READ, CREATE, WRITE TO "_creator",
-GRANT READ, CREATE, WRITE TO "_icloud",
+GRANT READ, CREATE, WRITE TO "Syncer",
+GRANT READ TO "_icloud",
 GRANT READ TO "_world"
-
-// XcodeVersion, SDKVersion, SimulatorRuntime
-GRANT READ, CREATE, WRITE TO "_creator",
-GRANT READ, CREATE TO "_icloud"
 ```
 
-The second pattern has no `_world` grant and no `_icloud` write: simulator managers read
-those records with a signed-in iCloud account, and only the S2S sync writes them.
+Importing the schema declares the role but does not assign it. In the CloudKit Console,
+assign `Syncer` to the account that your Server-to-Server key acts as, in each environment. Create the
+keys with a dedicated CI Apple ID rather than a personal one, because that account owns every record the
+key creates. The repository's `.github/CLOUDKIT_ACCESS_SETUP.md` walks through the setup.
+Without it, writes fail with `ACCESS_DENIED`.
 
 ---
 
@@ -316,11 +316,11 @@ those records with a signed-in iCloud account, and only the S2S sync writes them
 
 ### "ACCESS_DENIED - CREATE operation not permitted"
 
-**Cause:** Schema permissions don't grant CREATE to both `_creator` and `_icloud`
+**Cause:** Schema permissions don't grant CREATE to `_creator` and `Syncer`, or the S2S key's account lacks the `Syncer` role
 
 **Solution:**
 1. Export current schema: `xcrun cktool export-schema ...`
-2. Verify permissions show both `_creator` and `_icloud`
+2. Verify permissions show `_creator` and `Syncer` with write access, and that `Syncer` is assigned to the S2S key's account in the Console
 3. If missing, update schema file and re-import
 
 ### "Private key file not found"

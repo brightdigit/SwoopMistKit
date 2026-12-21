@@ -69,7 +69,7 @@ External sources → DataSourcePipeline → SyncEngine → SwoopMistKitService (
 
 ### CloudKit schema
 
-`schema.ckdb` holds the schema; `Scripts/setup-cloudkit-schema.sh` imports it with `cktool`. Booleans are `INT64` (0/1). `SDKVersion`, `XcodeVersion` and `SimulatorRuntime` grant `READ, CREATE, WRITE` to `_creator` and `READ, CREATE` to `_icloud` (the S2S key needs `CREATE` on `_icloud`), with no `_world` grant. See `.agents/schema-management.md` and `.agents/s2s-auth-details.md`.
+`schema.ckdb` holds the schema; `Scripts/setup-cloudkit-schema.sh` imports it with `cktool`. Booleans are `INT64` (0/1). Every record type grants `READ, CREATE, WRITE` to `_creator` and to the custom `Syncer` role (declared with `CREATE ROLE Syncer;`), and `READ` only to `_icloud` and `_world`. The S2S keys belong to a dedicated CI Apple ID, and that account must have the `Syncer` role, assigned manually in the CloudKit Console in each environment (`.github/CLOUDKIT_ACCESS_SETUP.md`). The schema also indexes the system `Users` type so the Console can find that account's user record. See `.agents/schema-management.md` and `.agents/s2s-auth-details.md`.
 
 ## CI
 

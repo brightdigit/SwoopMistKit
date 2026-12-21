@@ -6,10 +6,10 @@
 #
 # ## What This Action Does
 #
-# 1. **Obtains Binary** (optimized with fallback):
-#    - Fast path: Downloads pre-built binary from artifact cache (~5 seconds)
-#    - Fallback: Builds fresh binary if artifact expired (~2 minutes)
-#    - Why: Artifact retention is 90 days; fallback ensures reliability
+# 1. **Downloads the Binary**:
+#    - Takes the `swoopmist-binary` artifact from the run given by `binary-run-id`
+#    - The calling workflow gets that ID from swoopmist-build.yml (`reuse: true`), which
+#      finds a binary for the commit or builds one in its own job
 #
 # 2. **Validates Configuration**:
 #    - Checks all required secrets are present
@@ -30,10 +30,10 @@
 #
 # ## Key Design Decisions
 #
-# **Binary Caching Strategy**:
-# - Pre-building saves ~2 minutes per sync (important for 3x daily schedule)
-# - Fallback ensures robustness when artifacts expire
-# - Both paths use identical Swift 6.4 toolchain for consistency
+# **Binary Strategy**:
+# - Reusing a binary saves a ~4 minute build per sync (important for 3x daily schedule)
+# - Binaries are matched by commit, so a sync never runs outdated code
+# - Builds run in a separate job, so they don't use up the sync's time limit
 #
 # **PEM Validation**:
 # - Early validation prevents cryptic authentication errors during sync
@@ -48,7 +48,7 @@
 # **VirtualBuddy TSS Integration**:
 # - Provides real-time Apple signing status for restore images
 # - Rate limited: 2 requests per 5 seconds with server-side 12h cache
-# - Takes ~2.5-4 minutes for 50 images (acceptable for 8-16 hour sync schedules)
+# - Takes ~2.5-4 minutes for 50 images, so most of a ~29 minute sync
 #
 # ## Environment Support
 #
@@ -70,6 +70,7 @@
 #     cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY }}
 #     virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
 #     enable-export: 'true'
+#     binary-run-id: ${{ needs.binary.outputs.run-id }}
 # ```
 #
 # ### Production Environment (export disabled)
@@ -82,13 +83,14 @@
 #     cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY_PROD }}
 #     virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
 #     enable-export: 'false'
+#     binary-run-id: ${{ needs.binary.outputs.run-id }}
 # ```
 #
 # ## Related Workflows
 #
 # - **cloudkit-sync-dev.yml**: Scheduled sync (3x daily) + auto-trigger after builds
 # - **cloudkit-sync-prod.yml**: Manual trigger only (for controlled production deploys)
-# - **swoopmist-build.yml**: Builds and caches the binary artifact
+# - **swoopmist-build.yml**: Finds or builds the binary artifact
 #
 # ## Troubleshooting
 #
@@ -97,10 +99,9 @@
 # - Verify cloudkit-private-key contains complete PEM (including BEGIN/END markers)
 # - Ensure key has correct permissions in CloudKit Console
 #
-# **Binary download fails consistently**:
-# - Check swoopmist-build.yml workflow is running successfully
-# - Verify artifact retention hasn't expired (90 days)
-# - Fallback build will trigger automatically (adds ~2 minutes)
+# **Binary download fails**:
+# - Check the calling workflow's "Get swoopmist" job, which supplies `binary-run-id`
+# - The calling job needs the `actions: read` permission
 
 name: 'CloudKit Sync Action'
 description: 'Reusable action for syncing data to CloudKit with export reporting'
@@ -125,38 +126,20 @@ inputs:
     description: 'Run export after sync and generate reports'
     required: false
     default: 'true'
+  binary-run-id:
+    description: 'ID of the workflow run holding the swoopmist-binary artifact'
+    required: true
 
 runs:
   using: "composite"
   steps:
-    - name: Download pre-built binary (if available)
-      id: download-binary
-      uses: dawidd6/action-download-artifact@v3
-      continue-on-error: true  # Don't fail if artifact is missing
+    - name: Download swoopmist binary
+      uses: actions/download-artifact@v4
       with:
-        workflow: swoopmist-build.yml
-        workflow_conclusion: success
         name: swoopmist-binary
         path: ./binary
-        branch: ${{ github.ref_name }}
-
-    - name: Build binary (fallback if artifact unavailable)
-      if: steps.download-binary.outcome != 'success'
-      shell: bash
-      run: |
-        echo "⚠️  Pre-built binary not available (may have expired after retention period)"
-        echo "Building fresh binary as fallback..."
-
-        # Build with the Swift 6.4 release image (matches swoopmist-build.yml;
-        # the manifest declares swift-tools-version: 6.4)
-        docker run --rm -v "$PWD:/workspace" -w /workspace swift:6.4-noble \
-          swift build -c release --static-swift-stdlib
-
-        # Copy binary to expected location
-        mkdir -p ./binary
-        cp .build/release/swoopmist ./binary/
-
-        echo "✅ Binary built successfully"
+        run-id: ${{ inputs.binary-run-id }}
+        github-token: ${{ github.token }}
 
     - name: Validate binary availability
       shell: bash
@@ -166,14 +149,8 @@ runs:
           exit 1
         fi
 
-        # Log source for debugging
-        if [ "${{ steps.download-binary.outcome }}" == "success" ]; then
-          echo "✅ Using pre-built binary (fast path)"
-        else
-          echo "✅ Using freshly-built binary (fallback path)"
-        fi
-
         ls -lh ./binary/swoopmist
+        cat ./binary/build-metadata.json
 
     - name: Make binary executable
       shell: bash
