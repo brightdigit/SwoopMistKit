@@ -48,12 +48,11 @@ jobs:
   drift:
     name: Compare schema.ckdb with Production
     needs: normalizer-tests
-    # cktool ships with Xcode, so this needs a macOS runner (same image as the
-    # Apple build lanes in SwoopMistKit.yml).
-    runs-on: xcode-27
+    # cktool ships with Xcode and doesn't parse Package.swift, so a standard
+    # macOS runner suffices (avoiding preview xcode-27 queue contention).
+    runs-on: macos-26
     timeout-minutes: 15
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
       CLOUDKIT_TEAM_ID: ${{ vars.CLOUDKIT_TEAM_ID || secrets.CLOUDKIT_TEAM_ID }}
     steps:
