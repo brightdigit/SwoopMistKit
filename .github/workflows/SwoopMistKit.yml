@@ -10,6 +10,11 @@ on:
       - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 'Override macOS runner label(s) for this run (e.g. self-hosted or ["self-hosted","macOS"])'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -26,6 +31,7 @@ jobs:
       full-matrix: ${{ steps.check.outputs.full }}
       ubuntu-os: ${{ steps.matrix.outputs.ubuntu-os }}
       ubuntu-swift: ${{ steps.matrix.outputs.ubuntu-swift }}
+      macos-runner: ${{ steps.runner.outputs.macos-runner }}
     steps:
       - id: check
         name: Determine matrix scope
@@ -63,6 +69,50 @@ jobs:
           fi
           echo "ubuntu-swift=$SWIFT" >> "$GITHUB_OUTPUT"
 
+      - id: runner
+        name: Determine macOS runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          VAR_RUNNER: ${{ vars.MACOS_RUNNER }}
+          INPUT_RUNNER: ${{ inputs.macos_runner }}
+        run: |
+          # Hosted xcode-27 is the default. Set the MACOS_RUNNER repo variable
+          # (or workflow_dispatch macos_runner input) to flip to a self-hosted
+          # runner when the hosted xcode-27 pool is saturated. Accepts a single
+          # label ("self-hosted"), comma-separated labels ("self-hosted,macOS"),
+          # or a JSON array ('["self-hosted","macOS"]').
+          DEFAULT_RUNNER='"xcode-27"'
+          REQUESTED="${INPUT_RUNNER:-$VAR_RUNNER}"
+          REQUESTED="$(printf '%s' "$REQUESTED" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+          if [[ -z "$REQUESTED" ]]; then
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPO" != "$BASE_REPO" ]]; then
+            # Public repo safety: never route untrusted fork PRs to self-hosted runners.
+            echo "::notice::Fork PR ($HEAD_REPO) — ignoring MACOS_RUNNER override and using hosted xcode-27."
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$REQUESTED" == \[* ]]; then
+            if printf '%s' "$REQUESTED" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0)' >/dev/null 2>&1; then
+              MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -c '.')"
+            else
+              echo "::error::MACOS_RUNNER is not a valid JSON array of runner labels: $REQUESTED"
+              exit 1
+            fi
+          elif [[ "$REQUESTED" == *,* ]]; then
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc 'split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0))')"
+            if ! printf '%s' "$MACOS_RUNNER" | jq -e 'length > 0' >/dev/null 2>&1; then
+              echo "::error::MACOS_RUNNER contains no valid runner labels: $REQUESTED"
+              exit 1
+            fi
+          else
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc '.')"
+          fi
+
+          echo "macos-runner=$MACOS_RUNNER" >> "$GITHUB_OUTPUT"
+          echo "Selected macOS runner: $MACOS_RUNNER"
+
   build-ubuntu:
     name: Build on Ubuntu
     needs: configure
@@ -83,24 +133,24 @@ jobs:
   # Minimal macOS builds — always run (SPM + iOS)
   build-macos:
     name: Build on macOS
-    runs-on: ${{ matrix.runs-on }}
+    needs: configure
+    runs-on: ${{ fromJSON(needs.configure.outputs.macos-runner) }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # A swift-tools-version: 6.4 manifest needs Swift 6.4, so the Apple
-          # lanes run on the xcode-27 image; macos-26 / Xcode 26.x can't parse it.
-          # See build-macos-platforms for why Xcode 27.2 and its device names.
+          # lanes default to the xcode-27 image (or vars.MACOS_RUNNER on
+          # same-repo runs); macos-26 / Xcode 26.x can't parse it.
+          # See build-macos-platforms for why Xcode 27.3 and its device names.
           # SPM build
-          - runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+          - xcode: "/Applications/Xcode_27.3.app"
 
           # iOS build
           - type: ios
-            runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+            xcode: "/Applications/Xcode_27.3.app"
             deviceName: "iPhone 18 Pro"
-            osVersion: "27.2"
+            osVersion: "27.3"
             download-platform: true
     steps:
       - uses: actions/checkout@v6
@@ -119,42 +169,38 @@ jobs:
   build-macos-platforms:
     name: Build on macOS (Platforms)
     needs: configure
-    runs-on: ${{ matrix.runs-on }}
+    runs-on: ${{ fromJSON(needs.configure.outputs.macos-runner) }}
     if: ${{ needs.configure.outputs.full-matrix == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # `runs-on: xcode-27` is its own (preview) image label, not a macos-NN
-          # one. As of the 2026-11-04 image it ships Xcode 27.0, 27.1 (default)
-          # and 27.2; these lanes pin /Applications/Xcode_27.2.app, whose
-          # simulator runtimes are 27.2 for every platform. 27.2 renamed the
-          # devices: iPhone 18 Pro, Apple Watch Ultra 4 (49mm), Apple TV 4K
+          # one. These lanes pin /Applications/Xcode_27.3.app (matching both the
+          # hosted xcode-27 image and versioned symlinks on self-hosted runners),
+          # whose simulator runtimes are 27.3 for every platform. 27.2+ renamed
+          # the devices: iPhone 18 Pro, Apple Watch Ultra 4 (49mm), Apple TV 4K
           # (4th generation). There is no plain "Apple TV" device, and a wrong
           # name fails the simulator boot.
           - type: macos
-            runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+            xcode: "/Applications/Xcode_27.3.app"
 
           - type: watchos
-            runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+            xcode: "/Applications/Xcode_27.3.app"
             deviceName: "Apple Watch Ultra 4 (49mm)"
-            osVersion: "27.2"
+            osVersion: "27.3"
             download-platform: true
 
           - type: tvos
-            runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+            xcode: "/Applications/Xcode_27.3.app"
             deviceName: "Apple TV 4K (4th generation)"
-            osVersion: "27.2"
+            osVersion: "27.3"
             download-platform: true
 
           - type: visionos
-            runs-on: xcode-27
-            xcode: "/Applications/Xcode_27.2.app"
+            xcode: "/Applications/Xcode_27.3.app"
             deviceName: "Apple Vision Pro"
-            osVersion: "27.2"
+            osVersion: "27.3"
             download-platform: true
     steps:
       - uses: actions/checkout@v6
@@ -173,11 +219,12 @@ jobs:
   # link fails the PR. Swift Package Index hosts the published docs (.spi.yml).
   docs:
     name: Documentation
-    runs-on: xcode-27
+    needs: configure
+    runs-on: ${{ fromJSON(needs.configure.outputs.macos-runner) }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
       - name: Build DocC
         run: ./Scripts/docc.sh
 

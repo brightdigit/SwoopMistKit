@@ -25,6 +25,11 @@ on:
   schedule:
     - cron: '0 7 * * 1'  # Weekly, Mondays 07:00 UTC
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 'Override macOS runner label(s) for this run (e.g. self-hosted or ["self-hosted","macOS"])'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -40,20 +45,64 @@ jobs:
   normalizer-tests:
     name: Normalizer fixture tests
     runs-on: ubuntu-latest
+    outputs:
+      macos-runner: ${{ steps.runner.outputs.macos-runner }}
     steps:
       - uses: actions/checkout@v6
       - name: Run normalizer fixture tests
         run: Scripts/test-normalize-ckdb.sh
+      - id: runner
+        name: Determine macOS runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          VAR_RUNNER: ${{ vars.MACOS_RUNNER }}
+          INPUT_RUNNER: ${{ inputs.macos_runner }}
+        run: |
+          # Hosted macos-26 is the default (cktool does not need Swift 6.4 /
+          # Xcode 27). Set the MACOS_RUNNER repo variable (or workflow_dispatch
+          # macos_runner input) to flip to a self-hosted runner when hosted
+          # macOS runners are saturated. Accepts a single label ("self-hosted"),
+          # comma-separated labels ("self-hosted,macOS"), or a JSON array.
+          DEFAULT_RUNNER='"macos-26"'
+          REQUESTED="${INPUT_RUNNER:-$VAR_RUNNER}"
+          REQUESTED="$(printf '%s' "$REQUESTED" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+          if [[ -z "$REQUESTED" ]]; then
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPO" != "$BASE_REPO" ]]; then
+            # Public repo safety: never route untrusted fork PRs to self-hosted runners.
+            echo "::notice::Fork PR ($HEAD_REPO) — ignoring MACOS_RUNNER override and using hosted macos-26."
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$REQUESTED" == \[* ]]; then
+            if printf '%s' "$REQUESTED" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0)' >/dev/null 2>&1; then
+              MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -c '.')"
+            else
+              echo "::error::MACOS_RUNNER is not a valid JSON array of runner labels: $REQUESTED"
+              exit 1
+            fi
+          elif [[ "$REQUESTED" == *,* ]]; then
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc 'split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0))')"
+            if ! printf '%s' "$MACOS_RUNNER" | jq -e 'length > 0' >/dev/null 2>&1; then
+              echo "::error::MACOS_RUNNER contains no valid runner labels: $REQUESTED"
+              exit 1
+            fi
+          else
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc '.')"
+          fi
+
+          echo "macos-runner=$MACOS_RUNNER" >> "$GITHUB_OUTPUT"
+          echo "Selected macOS runner: $MACOS_RUNNER"
 
   drift:
     name: Compare schema.ckdb with Production
     needs: normalizer-tests
-    # cktool ships with Xcode, so this needs a macOS runner (same image as the
-    # Apple build lanes in SwoopMistKit.yml).
-    runs-on: xcode-27
+    # cktool ships with Xcode and doesn't parse Package.swift, so this defaults
+    # to hosted macos-26 (or vars.MACOS_RUNNER on same-repo runs).
+    runs-on: ${{ fromJSON(needs.normalizer-tests.outputs.macos-runner) }}
     timeout-minutes: 15
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
       CLOUDKIT_TEAM_ID: ${{ vars.CLOUDKIT_TEAM_ID || secrets.CLOUDKIT_TEAM_ID }}
     steps:
@@ -71,16 +120,20 @@ jobs:
 
       - name: Save management token
         if: steps.creds.outputs.available == 'true'
-        run: xcrun cktool save-token --type management --method file --force "$CLOUDKIT_MANAGEMENT_TOKEN"
+        run: |
+          mkdir -p "$RUNNER_TEMP/cktool-home/.config"
+          HOME="$RUNNER_TEMP/cktool-home" XDG_CONFIG_HOME="$RUNNER_TEMP/cktool-home/.config" \
+            xcrun cktool save-token --type management --method file --force "$CLOUDKIT_MANAGEMENT_TOKEN"
 
       - name: Export Production schema
         if: steps.creds.outputs.available == 'true'
         run: |
-          xcrun cktool export-schema \
-            --team-id "$CLOUDKIT_TEAM_ID" \
-            --container-id "$CLOUDKIT_CONTAINER_ID" \
-            --environment production \
-            --output-file "$RUNNER_TEMP/production.ckdb"
+          HOME="$RUNNER_TEMP/cktool-home" XDG_CONFIG_HOME="$RUNNER_TEMP/cktool-home/.config" \
+            xcrun cktool export-schema \
+              --team-id "$CLOUDKIT_TEAM_ID" \
+              --container-id "$CLOUDKIT_CONTAINER_ID" \
+              --environment production \
+              --output-file "$RUNNER_TEMP/production.ckdb"
 
       - name: Diff normalized schemas
         if: steps.creds.outputs.available == 'true'
@@ -100,4 +153,4 @@ jobs:
 
       - name: Remove saved token
         if: always() && steps.creds.outputs.available == 'true'
-        run: rm -f ~/.config/cktool/* 2>/dev/null || true
+        run: rm -rf "$RUNNER_TEMP/cktool-home"

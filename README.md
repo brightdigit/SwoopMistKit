@@ -43,7 +43,7 @@ let service = try SwoopMistKitService(
 let images = try await service.queryAllRecords(recordType: "RestoreImage")
 ```
 
-It depends on SwoopKit 1.0.0-beta.1 and MistKit 1.0.0-beta.6 or later.
+It depends on SwoopKit 1.0.0-beta.1 and MistKit 1.0.0-beta.7 or later.
 
 ## Using `swoopmist`
 
@@ -125,7 +125,7 @@ make docker-test    # the tests in swift:6.4-noble
 
 There's also a dev container (`.devcontainer`, `swift:6.4-noble`) and an optional XcodeGen project (`make xcode`). Guidance for contributors and coding agents is in [AGENTS.md](AGENTS.md).
 
-CI ([`SwoopMistKit.yml`](.github/workflows/SwoopMistKit.yml)) builds and tests on Ubuntu (noble, plus jammy for PRs into `main`) and on the `xcode-27` runner with Xcode 27.2 (macOS and iOS, plus watchOS, tvOS and visionOS for PRs into `main`), builds the docs, and lints. `dependency-policy.yml` blocks merging into `main` while any dependency is a branch.
+CI ([`SwoopMistKit.yml`](.github/workflows/SwoopMistKit.yml)) builds and tests on Ubuntu (noble, plus jammy for PRs into `main`) and on the `xcode-27` runner (or the `MACOS_RUNNER` repository variable for same-repo runs) with Xcode 27.3 (macOS and iOS, plus watchOS, tvOS and visionOS for PRs into `main`), builds the docs, and lints. `dependency-policy.yml` blocks merging into `main` while any dependency is a branch.
 
 ## License
 
