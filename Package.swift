@@ -27,7 +27,11 @@ let package = Package(
     .executable(name: "swoopmist", targets: ["SwoopMistKitCLI"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/brightdigit/MistKit.git", from: "1.0.0-beta.7"),
+    // Local path: SwoopMistKit develops as Examples/SwoopMistKit inside the
+    // MistKit repo, so ../.. resolves to the parent MistKit checkout. On main
+    // this is a tagged remote release; this one-line overlay is reapplied when
+    // the branch is recreated from main (never merged, so it never conflicts).
+    .package(name: "MistKit", path: "../.."),
     .package(url: "https://github.com/brightdigit/ConfigKeyKit.git", from: "1.0.0-beta.2"),
     .package(url: "https://github.com/brightdigit/FelinePine.git", from: "1.0.0"),
     .package(url: "https://github.com/brightdigit/FelinePineSwift.git", from: "1.0.0"),

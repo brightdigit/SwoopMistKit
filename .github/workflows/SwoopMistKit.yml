@@ -22,6 +22,7 @@ concurrency:
 
 env:
   PACKAGE_NAME: SwoopMistKit
+  MISTKIT_BRANCH: 1.0.0-beta.7
 
 jobs:
   configure:
@@ -127,6 +128,10 @@ jobs:
         swift: ${{ fromJSON(needs.configure.outputs.ubuntu-swift) }}
     steps:
       - uses: actions/checkout@v6
+      - name: Setup MistKit
+        uses: brightdigit/MistKit/.github/actions/setup-mistkit@main
+        with:
+          branch: ${{ env.MISTKIT_BRANCH }}
       - uses: brightdigit/swift-build@v1
         id: build
 
@@ -154,6 +159,10 @@ jobs:
             download-platform: true
     steps:
       - uses: actions/checkout@v6
+      - name: Setup MistKit
+        uses: brightdigit/MistKit/.github/actions/setup-mistkit@main
+        with:
+          branch: ${{ env.MISTKIT_BRANCH }}
       - name: Build and Test
         id: build
         uses: brightdigit/swift-build@v1
@@ -204,6 +213,10 @@ jobs:
             download-platform: true
     steps:
       - uses: actions/checkout@v6
+      - name: Setup MistKit
+        uses: brightdigit/MistKit/.github/actions/setup-mistkit@main
+        with:
+          branch: ${{ env.MISTKIT_BRANCH }}
       - name: Build and Test
         id: build
         uses: brightdigit/swift-build@v1
@@ -225,6 +238,10 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
+      - name: Setup MistKit
+        uses: brightdigit/MistKit/.github/actions/setup-mistkit@main
+        with:
+          branch: ${{ env.MISTKIT_BRANCH }}
       - name: Build DocC
         run: ./Scripts/docc.sh
 

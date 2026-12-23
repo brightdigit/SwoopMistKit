@@ -37,6 +37,9 @@ concurrency:
   group: swoopmist-build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MISTKIT_BRANCH: 1.0.0-beta.7
+
 jobs:
   # Only for callers that pass `reuse: true`; every other trigger always builds.
   find:
@@ -89,6 +92,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Setup MistKit
+        uses: brightdigit/MistKit/.github/actions/setup-mistkit@main
+        with:
+          branch: ${{ env.MISTKIT_BRANCH }}
 
       - name: Verify Swift version
         run: |
