@@ -33,6 +33,9 @@ internal import SwoopMistKit
 
 internal enum ClearCommand {
   internal static func run(_ args: [String]) async throws {
+    // Help never needs credentials: answer it before loading configuration.
+    if CommandHelp.printIfRequested(args, for: CommandHelp.clear) { return }
+
     // Load configuration using Swift Configuration
     let loader = ConfigurationLoader()
     let rawConfig = try await loader.loadConfiguration()

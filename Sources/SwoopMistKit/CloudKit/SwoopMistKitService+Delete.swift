@@ -38,9 +38,9 @@ public import MistKit
 extension SwoopMistKitService {
   /// Delete records of one type by name, without querying for them first
   ///
-  /// The names are computed by the caller, so this works even when the records hold
-  /// fields MistKit can't decode (brightdigit/MistKit#509): delete responses carry
-  /// no fields. A name with no record counts as `notFound`, not as a failure.
+  /// The names are computed by the caller, so this works without a query, even when
+  /// the stored records no longer match the schema (the Development reset in
+  /// brightdigit/SwoopMistKit#58): delete responses carry no fields. A name with no record counts as `notFound`, not as a failure.
   ///
   /// - Parameters:
   ///   - recordNames: The record names to delete
@@ -53,6 +53,7 @@ extension SwoopMistKitService {
   ) async throws -> RecordDeletionResult {
     let batchSize = 200
     var result = RecordDeletionResult()
+    var accessDenied = 0
 
     for start in stride(from: 0, to: recordNames.count, by: batchSize) {
       let names = recordNames[start..<Swift.min(start + batchSize, recordNames.count)]
@@ -76,11 +77,20 @@ extension SwoopMistKitService {
           result.notFound += 1
         case .failure(let failure):
           result.failedRecordNames.append(failure.identifier)
+          if failure.serverErrorCode == .accessDenied {
+            accessDenied += 1
+          }
           Self.logger.debug(
             "Delete failed: recordName=\(failure.identifier), code=\(failure.serverErrorCode.rawValue)"
           )
         }
       }
+    }
+    if let hint = CloudKitAccessDeniedHint.message(
+      deniedCount: accessDenied,
+      operation: "delete"
+    ) {
+      print(hint)
     }
     return result
   }

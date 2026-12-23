@@ -47,7 +47,7 @@ public import SwoopKit
 /// 4. Use service.modifyRecords() and service.queryAllRecords() for operations
 ///
 /// This pattern allows command-line tools and servers to access CloudKit without user authentication.
-public struct SwoopMistKitService: Sendable, RecordManaging, CloudKitRecordCollection {
+public struct SwoopMistKitService: Sendable, SyncCloudKitServicing, CloudKitRecordCollection {
   public typealias RecordTypeSetType = RecordTypeSet
 
   // MARK: - CloudKitRecordCollection
@@ -231,6 +231,7 @@ public struct SwoopMistKitService: Sendable, RecordManaging, CloudKitRecordColle
       "Classification: \(classification.creates.count) creates, \(classification.updates.count) updates"
     )
 
+    var totalAccessDenied = 0
     var totalCreated = 0
     var totalUpdated = 0
     var totalFailed = 0
@@ -277,6 +278,9 @@ public struct SwoopMistKitService: Sendable, RecordManaging, CloudKitRecordColle
 
       for failure in batchResult.failed {
         failedRecordNames.append(failure.identifier)
+        if failure.serverErrorCode == .accessDenied {
+          totalAccessDenied += 1
+        }
         Self.logger.debug(
           "Error: recordName=\(failure.identifier), code=\(failure.serverErrorCode.rawValue)"
         )
@@ -292,22 +296,34 @@ public struct SwoopMistKitService: Sendable, RecordManaging, CloudKitRecordColle
       }
     }
 
-    ConsoleOutput.print("\n📊 \(recordType) Sync Summary:")
-    ConsoleOutput.print("   ✨ Created: \(totalCreated) records")
-    ConsoleOutput.print("   🔄 Updated: \(totalUpdated) records")
-    if totalFailed > 0 {
-      print("   ❌ Failed: \(totalFailed) operations")
-      Self.logger.debug(
-        "Use --verbose flag to see CloudKit error details (serverErrorCode, reason, etc.)"
-      )
-    }
-
-    return SyncEngine.TypeSyncResult(
+    let result = SyncEngine.TypeSyncResult(
       created: totalCreated,
       updated: totalUpdated,
       failed: totalFailed,
       failedRecordNames: failedRecordNames
     )
+    Self.printSyncSummary(result, recordType: recordType, accessDenied: totalAccessDenied)
+    return result
+  }
+
+  /// Prints the per-type summary, plus the `Syncer` role hint for `ACCESS_DENIED` failures.
+  private static func printSyncSummary(
+    _ result: SyncEngine.TypeSyncResult,
+    recordType: String,
+    accessDenied: Int
+  ) {
+    ConsoleOutput.print("\n📊 \(recordType) Sync Summary:")
+    ConsoleOutput.print("   ✨ Created: \(result.created) records")
+    ConsoleOutput.print("   🔄 Updated: \(result.updated) records")
+    if result.failed > 0 {
+      print("   ❌ Failed: \(result.failed) operations")
+      logger.debug(
+        "Use --verbose flag to see CloudKit error details (serverErrorCode, reason, etc.)"
+      )
+    }
+    if let hint = CloudKitAccessDeniedHint.message(deniedCount: accessDenied, operation: "save") {
+      ConsoleOutput.print("   \(hint)")
+    }
   }
 }
 

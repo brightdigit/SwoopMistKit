@@ -88,9 +88,9 @@ list.
 | `URL` | `STRING` | `FieldValue(url: downloadURL)` |
 | Reference | `REFERENCE` | `.reference(.value(Reference(recordName: "RestoreImage-23C71")))` |
 
-SwoopMistKit writes no list fields: MistKit can't decode `STRING_LIST` responses yet
-(brightdigit/MistKit#509), so a simulator runtime's SDK builds are stored as one
-comma-separated `STRING`, `sdkBuildNumbersText`.
+A simulator runtime's SDK builds are a native `LIST<STRING>`, `sdkBuildNumbers`, written
+as `.string(.list(builds))` and read back with `listElements`. An empty list isn't
+written: the field is omitted and reads back as no builds.
 
 CloudKit dates are milliseconds since the epoch; MistKit converts `Date` values both ways.
 

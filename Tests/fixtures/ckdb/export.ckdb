@@ -1,0 +1,38 @@
+DEFINE SCHEMA
+
+    RECORD TYPE Gadget (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        label           STRING,
+        GRANT READ, CREATE, WRITE TO "_creator"
+    );
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Widget (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        count           INT64,
+        name            STRING QUERYABLE SEARCHABLE SORTABLE,
+        releasedAt      TIMESTAMP QUERYABLE SORTABLE,
+        GRANT READ, CREATE, WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );

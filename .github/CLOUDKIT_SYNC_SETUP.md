@@ -53,21 +53,27 @@ This document explains how to configure the scheduled CloudKit sync workflow.
 
 - Click **Add secret**
 
-#### Optional: Separate Keys for Production (Advanced)
+#### Production Keys and the `production` GitHub Environment
 
-For enhanced security in production environments, you can optionally use separate keys:
-
-**Benefits:**
-- Compromised dev key doesn't affect production
-- Different access controls per environment
-- Independent key rotation schedules
+The Production sync (`cloudkit-sync-prod.yml`) uses a separate S2S key and reads its secrets from a restricted GitHub Environment named `production`.
 
 **Setup:**
-- Create a second S2S key in CloudKit Dashboard for production
-- Add `CLOUDKIT_PROD_KEY_ID` and `CLOUDKIT_PROD_PRIVATE_KEY` secrets
-- Update workflow to use prod secrets when `CLOUDKIT_ENVIRONMENT: production`
+- Create a second S2S key in the CloudKit Dashboard for the Production environment
+- In **Settings > Environments**, create an environment named `production` (optionally add required reviewers or branch restrictions)
+- Add these secrets to the `production` environment (not as repository secrets):
+  - `CLOUDKIT_KEY_ID_PROD`
+  - `CLOUDKIT_PRIVATE_KEY_PROD`
+- `VIRTUALBUDDY_API_KEY` remains a repository secret shared with the development workflow
 
-This is optional and recommended only for production deployments with real user data.
+The Production job declares `environment: production`, which is what makes these secrets available to it.
+
+#### Container ID
+
+The CloudKit container ID defaults to `iCloud.com.brightdigit.Swoop`, set once as the default of the `container-id` input in `.github/actions/cloudkit-sync/action.yml`. Workflows do not need to pass it; override it with `container-id:` only for a different container.
+
+#### Production Schedule
+
+`cloudkit-sync-prod.yml` runs daily at 06:37 UTC (`37 6 * * *`) and can also be run manually (`workflow_dispatch`). The schedule was enabled after the initial Production deploy and sync (#54, #55); deploy any `schema.ckdb` change to Production before merging code that writes the new fields.
 
 ### 3. Verify Setup
 
@@ -93,6 +99,34 @@ The workflow runs automatically every 12 hours at:
   ```markdown
   ![CloudKit Sync](https://github.com/brightdigit/SwoopMistKit/actions/workflows/cloudkit-sync-dev.yml/badge.svg)
   ```
+
+## Schema Deploy Order and Drift Check
+
+CloudKit Production schemas can only be added to, and deploying them is a manual step. To keep code and sync jobs from relying on fields Production does not have, always change the schema in this order:
+
+1. Edit `schema.ckdb`.
+2. Import to Development: `xcrun cktool import-schema --environment development ...` (or `Scripts/setup-cloudkit-schema.sh`).
+3. Test against Development (e.g. `swoopmist sync`).
+4. Deploy to Production: CloudKit Dashboard "Deploy Schema Changes", or `CLOUDKIT_ENVIRONMENT=production Scripts/setup-cloudkit-schema.sh`.
+5. Only then ship code, or run a sync, that uses the new fields.
+
+### Drift check (`cloudkit-schema-drift.yml`)
+
+The workflow exports the Production schema with `cktool export-schema`, normalizes it and `schema.ckdb` with `Scripts/normalize-ckdb.sh`, and fails with a diff if they differ. It runs on pull requests that touch `schema.ckdb` (or the workflow, script, or fixtures), weekly (Mondays 07:00 UTC), and on demand.
+
+- **A PR that changes `schema.ckdb` is expected to fail this check until the change is deployed to Production** (step 4). That is intentional: merge after deploying, or re-run the check once deployed. In the diff, `+` lines are committed but not deployed, `-` lines are deployed but missing from `schema.ckdb`.
+- The normalizer drops what `cktool export-schema` emits but the committed file omits (the `Users` system record type and `___createTime`/`___createdBy`/`___etag`/`___modTime`/`___modifiedBy`), and ignores comments, whitespace, ordering, and quoting. `___recordID` only counts when `QUERYABLE`.
+- If Production has no schema deployed yet, the export contains only system types, so the check fails showing every record type as undeployed until the first deploy (#54).
+- The fixture tests (`Scripts/test-normalize-ckdb.sh`, fixtures in `Tests/fixtures/ckdb/`) always run and need no secrets.
+- When the token is unavailable (pull requests from forks), the drift job skips with a `::notice::`.
+
+### CLOUDKIT_MANAGEMENT_TOKEN secret and CLOUDKIT_TEAM_ID variable
+
+1. In the CloudKit Dashboard, open **Settings → Tokens & Keys → CloudKit Web Services Management Tokens** (or Xcode's account settings), and create a management token for the team. It is account-scoped; use a dedicated account or a read-capable token where possible.
+2. In GitHub, go to **Settings → Secrets and variables → Actions → Secrets**, and add the repository secret `CLOUDKIT_MANAGEMENT_TOKEN` with the token value.
+3. Under the **Variables** tab, add the repository variable `CLOUDKIT_TEAM_ID` (your 10-character Apple Developer Team ID, e.g. `MLT7M394S7`). It is not sensitive; a secret of the same name is used as a fallback.
+
+The workflow only runs read-only `cktool` commands (`save-token`, `export-schema`); it never imports or deploys. Locally, `xcrun cktool save-token` stores the same token for `xcrun cktool export-schema --environment production`.
 
 ## Troubleshooting
 
@@ -132,7 +166,7 @@ The workflow runs automatically every 12 hours at:
 - Check if dependencies are accessible (MistKit, SwoopKit)
 - Verify Package.resolved is committed to repository
 - Review workflow logs for specific compilation errors
-- Try clearing the cache: Delete the cache key in Actions → Caches
+- The build runs in the **Get swoopmist** job, before the sync starts
 
 ### Network Timeout
 
@@ -169,24 +203,17 @@ The workflow runs automatically every 12 hours at:
 
 ### Resource Usage
 
-- **Estimated runtime:**
-  - First run (cache miss): 8-12 minutes
-  - Subsequent runs (cache hit): 2-4 minutes
-- **Frequency:** 2 runs per day = 60 runs per month
-- **GitHub Actions usage:** ~120-240 Linux minutes per month
-- **Cost:** Well within GitHub free tier (2,000 minutes/month)
+- **Sync job:** about 29 minutes, with a 45-minute limit. Most of it is VirtualBuddy's signing checks, which are rate limited.
+- **Build job:** about 4 minutes, only when there's no binary for the commit yet
+- **Frequency:** Development syncs 3 times a day, about 90 runs and 2,600 Linux minutes per month
 
-### Build Caching
+### Binary Reuse
 
-The workflow caches the Swift build directory (`.build`) to speed up subsequent runs:
-- Cache key: Based on `Package.resolved` file hash
-- Cache invalidation: Automatic when dependencies change
-- Cache size: ~50-100 MB
+Each sync first runs the **Get swoopmist** job (`swoopmist-build.yml`):
+- It looks for a `swoopmist-binary` artifact built from the exact commit being synced, and reuses it.
+- If there isn't one, or it has expired (after 90 days), it builds one in a separate job. Later syncs of the same commit reuse it.
 
-To clear the cache:
-1. Go to: **Actions → Caches**
-2. Find caches starting with `Linux-swift-build-`
-3. Click delete icon
+To force a new build, run **Build swoopmist Binary** manually on the branch. The next sync uses the newest one.
 
 ## CloudKit Considerations
 
@@ -200,7 +227,7 @@ This workflow currently uses the **development** CloudKit environment:
 
 **Switching to Production** (when ready):
 
-Simply change the environment variable in `.github/workflows/cloudkit-sync.yml`:
+Simply change the environment variable in `.github/workflows/cloudkit-sync-dev.yml`:
 
 ```yaml
 - name: Run CloudKit sync
@@ -231,7 +258,7 @@ The workflow respects these intervals to avoid overwhelming data sources.
 
 ### Changing Sync Frequency
 
-Edit `.github/workflows/cloudkit-sync.yml`:
+Edit `.github/workflows/cloudkit-sync-dev.yml`:
 
 ```yaml
 schedule:

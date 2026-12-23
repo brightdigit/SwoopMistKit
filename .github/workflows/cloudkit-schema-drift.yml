@@ -1,0 +1,156 @@
+# CloudKit Schema Drift Check
+#
+# Fails when the committed schema.ckdb differs from the schema deployed to the
+# CloudKit Production environment (iCloud.com.brightdigit.Swoop). Both sides are
+# normalized by Scripts/normalize-ckdb.sh before diffing.
+#
+# An undeployed change to schema.ckdb is EXPECTED to fail this check on its PR
+# until the change is deployed to Production (see .github/CLOUDKIT_SYNC_SETUP.md,
+# "Schema Deploy Order"). That is the point: code or sync jobs must not rely on
+# fields Production does not have yet.
+#
+# Needs secrets.CLOUDKIT_MANAGEMENT_TOKEN and vars.CLOUDKIT_TEAM_ID (or a
+# CLOUDKIT_TEAM_ID secret). Without the token (fork PRs) the drift job is skipped.
+
+name: CloudKit Schema Drift
+
+on:
+  pull_request:
+    paths:
+      - 'schema.ckdb'
+      - '.github/workflows/cloudkit-schema-drift.yml'
+      - 'Scripts/normalize-ckdb.sh'
+      - 'Scripts/test-normalize-ckdb.sh'
+      - 'Tests/fixtures/ckdb/**'
+  schedule:
+    - cron: '0 7 * * 1'  # Weekly, Mondays 07:00 UTC
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 'Override macOS runner label(s) for this run (e.g. self-hosted or ["self-hosted","macOS"])'
+        required: false
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CLOUDKIT_CONTAINER_ID: iCloud.com.brightdigit.Swoop
+
+jobs:
+  normalizer-tests:
+    name: Normalizer fixture tests
+    runs-on: ubuntu-latest
+    outputs:
+      macos-runner: ${{ steps.runner.outputs.macos-runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run normalizer fixture tests
+        run: Scripts/test-normalize-ckdb.sh
+      - id: runner
+        name: Determine macOS runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          VAR_RUNNER: ${{ vars.MACOS_RUNNER }}
+          INPUT_RUNNER: ${{ inputs.macos_runner }}
+        run: |
+          # Hosted macos-26 is the default (cktool does not need Swift 6.4 /
+          # Xcode 27). Set the MACOS_RUNNER repo variable (or workflow_dispatch
+          # macos_runner input) to flip to a self-hosted runner when hosted
+          # macOS runners are saturated. Accepts a single label ("self-hosted"),
+          # comma-separated labels ("self-hosted,macOS"), or a JSON array.
+          DEFAULT_RUNNER='"macos-26"'
+          REQUESTED="${INPUT_RUNNER:-$VAR_RUNNER}"
+          REQUESTED="$(printf '%s' "$REQUESTED" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+          if [[ -z "$REQUESTED" ]]; then
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPO" != "$BASE_REPO" ]]; then
+            # Public repo safety: never route untrusted fork PRs to self-hosted runners.
+            echo "::notice::Fork PR ($HEAD_REPO) — ignoring MACOS_RUNNER override and using hosted macos-26."
+            MACOS_RUNNER="$DEFAULT_RUNNER"
+          elif [[ "$REQUESTED" == \[* ]]; then
+            if printf '%s' "$REQUESTED" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0)' >/dev/null 2>&1; then
+              MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -c '.')"
+            else
+              echo "::error::MACOS_RUNNER is not a valid JSON array of runner labels: $REQUESTED"
+              exit 1
+            fi
+          elif [[ "$REQUESTED" == *,* ]]; then
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc 'split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0))')"
+            if ! printf '%s' "$MACOS_RUNNER" | jq -e 'length > 0' >/dev/null 2>&1; then
+              echo "::error::MACOS_RUNNER contains no valid runner labels: $REQUESTED"
+              exit 1
+            fi
+          else
+            MACOS_RUNNER="$(printf '%s' "$REQUESTED" | jq -Rc '.')"
+          fi
+
+          echo "macos-runner=$MACOS_RUNNER" >> "$GITHUB_OUTPUT"
+          echo "Selected macOS runner: $MACOS_RUNNER"
+
+  drift:
+    name: Compare schema.ckdb with Production
+    needs: normalizer-tests
+    # cktool ships with Xcode and doesn't parse Package.swift, so this defaults
+    # to hosted macos-26 (or vars.MACOS_RUNNER on same-repo runs).
+    runs-on: ${{ fromJSON(needs.normalizer-tests.outputs.macos-runner) }}
+    timeout-minutes: 15
+    env:
+      CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+      CLOUDKIT_TEAM_ID: ${{ vars.CLOUDKIT_TEAM_ID || secrets.CLOUDKIT_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check credentials
+        id: creds
+        run: |
+          if [ -z "$CLOUDKIT_MANAGEMENT_TOKEN" ] || [ -z "$CLOUDKIT_TEAM_ID" ]; then
+            echo "::notice::CLOUDKIT_MANAGEMENT_TOKEN / CLOUDKIT_TEAM_ID unavailable (fork PR or not configured); skipping schema drift check."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save management token
+        if: steps.creds.outputs.available == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/cktool-home/.config"
+          HOME="$RUNNER_TEMP/cktool-home" XDG_CONFIG_HOME="$RUNNER_TEMP/cktool-home/.config" \
+            xcrun cktool save-token --type management --method file --force "$CLOUDKIT_MANAGEMENT_TOKEN"
+
+      - name: Export Production schema
+        if: steps.creds.outputs.available == 'true'
+        run: |
+          HOME="$RUNNER_TEMP/cktool-home" XDG_CONFIG_HOME="$RUNNER_TEMP/cktool-home/.config" \
+            xcrun cktool export-schema \
+              --team-id "$CLOUDKIT_TEAM_ID" \
+              --container-id "$CLOUDKIT_CONTAINER_ID" \
+              --environment production \
+              --output-file "$RUNNER_TEMP/production.ckdb"
+
+      - name: Diff normalized schemas
+        if: steps.creds.outputs.available == 'true'
+        run: |
+          Scripts/normalize-ckdb.sh schema.ckdb > "$RUNNER_TEMP/committed.norm"
+          Scripts/normalize-ckdb.sh "$RUNNER_TEMP/production.ckdb" > "$RUNNER_TEMP/production.norm"
+          if [ ! -s "$RUNNER_TEMP/production.norm" ]; then
+            echo "::warning::Production has no deployed record types yet (only system types)."
+          fi
+          if diff -u --label "Production (deployed)" --label "schema.ckdb (committed)" \
+               "$RUNNER_TEMP/production.norm" "$RUNNER_TEMP/committed.norm"; then
+            echo "schema.ckdb matches CloudKit Production."
+          else
+            echo "::error::schema.ckdb differs from CloudKit Production. Lines marked + are committed but not deployed; lines marked - are deployed but missing from schema.ckdb. Deploy the schema to Production (see .github/CLOUDKIT_SYNC_SETUP.md) or update schema.ckdb."
+            exit 1
+          fi
+
+      - name: Remove saved token
+        if: always() && steps.creds.outputs.available == 'true'
+        run: rm -rf "$RUNNER_TEMP/cktool-home"

@@ -18,7 +18,7 @@ Consumers: [Stewed](https://github.com/brightdigit/Stewed) (its `make release-da
 - Swift 6.4 (swift-tools-version 6.4), Swift 6 language mode, complete strict concurrency, `ExistentialAny` and `InternalImportsByDefault`. Every public type is `Sendable`.
 - **No `unsafeFlags`** in `Package.swift` (`check-unsafe-flags.yml` enforces it): SwiftPM refuses them in dependencies, and Stewed depends on this package.
 - **No swift-docc-plugin in `Package.swift`.** Build docs with `Scripts/docc.sh`.
-- MistKit's `FieldValue` carries an arity: write `.string(.value(x))`, match `case .string(.value(let x))`, or use the convenience accessors (`stringValue`, `intValue`, `dateValue`, …). Never write list fields: MistKit can't decode `STRING_LIST` responses yet (brightdigit/MistKit#509), so `SimulatorRuntime.sdkBuildNumbers` is stored as the comma-separated `sdkBuildNumbersText` string.
+- MistKit's `FieldValue` carries an arity: write `.string(.value(x))`, match `case .string(.value(let x))`, or use the convenience accessors (`stringValue`, `intValue`, `dateValue`, …). Lists are `.string(.list(values))`; read them with `listElements`. `SimulatorRuntime.sdkBuildNumbers` is a `LIST<STRING>`, left out when empty.
 - Environment variables use the `SWOOP_` prefix (`SWOOP_SYNC_DRY_RUN`, …). The old `BUSHEL_` names are still read, with a deprecation warning (`ConfigKeyPrefix.legacy`, `LegacyEnvironment.swift`). That fallback is deliberate (brightdigit/Stewed#174); keep it. `CLOUDKIT_*` and `VIRTUALBUDDY_API_KEY` have no prefix.
 - Every key in `ConfigurationKeys.swift` names its command-line flag with `cli:` (`ConfigKey<Bool>(swoopPrefixed: "sync.dry_run", cli: "dry-run")`). Without it, swift-configuration's `CommandLineArgumentsProvider` reads `sync.dry_run` as `--sync-dry_run`, so the documented `--dry-run` is ignored. Command flags drop the command name; `ConfigurationLoader` reads flags only from the arguments and variables only from the environment. A new flag gets a case in `Tests/SwoopMistKitTests/Configuration/DocumentedFlag.swift` and a mention in the README's command table.
 - One type per file; extensions go in `Type+Feature.swift`. Each source file carries the MIT header (`make headers`).
@@ -69,7 +69,7 @@ External sources → DataSourcePipeline → SyncEngine → SwoopMistKitService (
 
 ### CloudKit schema
 
-`schema.ckdb` holds the schema; `Scripts/setup-cloudkit-schema.sh` imports it with `cktool`. Booleans are `INT64` (0/1). `SDKVersion`, `XcodeVersion` and `SimulatorRuntime` grant `READ, CREATE, WRITE` to `_creator` and `READ, CREATE` to `_icloud` (the S2S key needs `CREATE` on `_icloud`), with no `_world` grant. See `.agents/schema-management.md` and `.agents/s2s-auth-details.md`.
+`schema.ckdb` holds the schema; `Scripts/setup-cloudkit-schema.sh` imports it with `cktool`. Booleans are `INT64` (0/1). Every record type grants `READ, CREATE, WRITE` to `_creator` and to the custom `Syncer` role (declared with `CREATE ROLE Syncer;`), and `READ` only to `_icloud` and `_world`. The S2S keys belong to a dedicated CI Apple ID, and that account must have the `Syncer` role, assigned manually in the CloudKit Console in each environment (`.github/CLOUDKIT_ACCESS_SETUP.md`). The schema also indexes the system `Users` type so the Console can find that account's user record. See `.agents/schema-management.md` and `.agents/s2s-auth-details.md`.
 
 ## CI
 

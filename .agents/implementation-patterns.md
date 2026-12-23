@@ -181,15 +181,16 @@ RECORD TYPE RestoreImage (
 
 **Problem:** Record creation failed with ACCESS_DENIED even after adding `_creator` permissions.
 
-**Root Cause:** Schema needed BOTH `_creator` AND `_icloud` permissions.
+**Root Cause:** Schema needed write permissions beyond `_creator` for the S2S key. Originally this was `_icloud`; it is now the custom `Syncer` role (see issue #40), so `_icloud` can stay read-only.
 
 **Solution:**
 ```text
 GRANT READ, CREATE, WRITE TO "_creator",
-GRANT READ, CREATE, WRITE TO "_icloud",  ← Both required!
+GRANT READ, CREATE, WRITE TO "Syncer",  ← S2S key's account needs this role
+GRANT READ TO "_icloud",
 ```
 
-**Lesson:** S2S authentication with public database requires permissions for both roles.
+**Lesson:** Importing the schema declares the `Syncer` role but does not assign it; assign it in the CloudKit Console.
 
 ### Issue 3: cktool Command Syntax Confusion
 
@@ -343,7 +344,7 @@ When building similar CloudKit demos (e.g., Celestra):
 
 **2. Schema setup first**
 - Create schema with `DEFINE SCHEMA` header
-- Include both `_creator` and `_icloud` permissions
+- Declare the `Syncer` role and grant it to the S2S key account; keep `_icloud` and `_world` read-only
 - Test with cktool before app development
 
 **3. Use the DataSourcePipeline pattern**
@@ -378,7 +379,7 @@ When building similar CloudKit demos (e.g., Celestra):
 **✅ Do:**
 - Use environment variables for credentials
 - Start schema with `DEFINE SCHEMA`
-- Grant to both `_creator` and `_icloud`
+- Grant write to `_creator` and `Syncer` only; `_icloud` and `_world` get READ
 - Upload in dependency order
 - Chunk operations to 200 max
 - Use INT64 (0/1) for booleans
