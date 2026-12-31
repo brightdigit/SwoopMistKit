@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 45  # About 29 minutes, mostly VirtualBuddy's rate limit
 
     permissions:
-      contents: read  # Read repository code
+      contents: write  # Publish rolling snapshot-production release asset
       actions: read  # Download the binary from another run
 
     steps:
@@ -66,4 +66,31 @@ jobs:
           cloudkit-private-key: ${{ secrets.CLOUDKIT_PRIVATE_KEY_PROD }}
           virtualbuddy-api-key: ${{ secrets.VIRTUALBUDDY_API_KEY }}
           enable-export: 'false'  # Optional: export is only for data audit, summary comes from sync
+          export-snapshot: 'true'  # Export release-data-snapshot.json for consumers (e.g. Stewed)
           binary-run-id: ${{ needs.binary.outputs.run-id }}
+
+      - name: Publish snapshot release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="snapshot-production"
+          fetched_at=$(jq -er '.fetchedAt' release-data-snapshot.json)
+          xcode_count=$(jq '.xcodeVersions | length' release-data-snapshot.json)
+          sdk_count=$(jq '.sdkVersions | length' release-data-snapshot.json)
+          runtime_count=$(jq '.simulatorRuntimes | length' release-data-snapshot.json)
+          notes="Rolling Production \`ReleaseDataSnapshot\` exported by \`cloudkit-sync-prod.yml\`.
+
+          - **fetchedAt:** \`${fetched_at}\`
+          - **Records:** ${xcode_count} Xcode versions, ${sdk_count} SDK versions, ${runtime_count} simulator runtimes
+          - **Workflow run:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release-data-snapshot.json --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            gh release create "$tag" release-data-snapshot.json \
+              --prerelease \
+              --title "Production Release Data Snapshot" \
+              --notes "$notes"
+          fi
