@@ -125,6 +125,10 @@ inputs:
     description: 'Run export after sync and generate reports'
     required: false
     default: 'true'
+  export-snapshot:
+    description: 'Export a ReleaseDataSnapshot JSON (release-data-snapshot.json) after sync'
+    required: false
+    default: 'false'
   binary-run-id:
     description: 'ID of the workflow run holding the swoopmist-binary artifact'
     required: true
@@ -372,4 +376,31 @@ runs:
         path: |
           cloudkit-export-${{ inputs.environment }}.json
           export-summary.md
+        retention-days: 30
+
+    - name: Export release-data snapshot
+      if: inputs.export-snapshot == 'true'
+      shell: bash
+      env:
+        CLOUDKIT_KEY_ID: ${{ inputs.cloudkit-key-id }}
+        CLOUDKIT_PRIVATE_KEY: ${{ inputs.cloudkit-private-key }}
+        CLOUDKIT_ENVIRONMENT: ${{ inputs.environment }}
+        CLOUDKIT_CONTAINER_ID: ${{ inputs.container-id }}
+      run: |
+        set -euo pipefail
+        echo "Exporting ReleaseDataSnapshot JSON..."
+        flags=()
+        if [ "${{ inputs.environment }}" = "production" ]; then
+          flags+=(--allow-production)
+        fi
+        ./binary/swoopmist export --snapshot release-data-snapshot.json "${flags[@]}"
+        fetched_at=$(jq -er '.fetchedAt | select(type == "string" and length > 0)' release-data-snapshot.json)
+        echo "✅ Snapshot exported (fetchedAt: ${fetched_at})"
+
+    - name: Upload release-data snapshot artifact
+      if: inputs.export-snapshot == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-data-snapshot-${{ inputs.environment }}
+        path: release-data-snapshot.json
         retention-days: 30
